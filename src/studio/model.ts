@@ -85,6 +85,23 @@ export function filterRows(all: Row[], session: Session | null, f: Filters): Row
   });
 }
 
+// A run's outcome in words (the rail) and as a score (the hero: `count` big, then "of <of> cases <verb>").
+// Any fail leads; else the passes; a running run counts what it played; an aborted one scores the cases it judged.
+export type Outcome = { glyph: "pass" | "fail" | "blocked" | "running" | "aborted"; count: number; of: number; verb: "failed" | "passed" | "played"; failing: number; text: string };
+export function outcome(s: Session): Outcome {
+  const total = s.cases.length;
+  const judged = s.verdicts.length;
+  const fail = s.verdicts.filter((v) => v.result === "fail").length;
+  const pass = s.verdicts.filter((v) => v.result === "pass").length;
+  if (s.status === "running") return { glyph: "running", count: judged, of: total, verb: "played", failing: fail, text: `${judged} of ${total} played${fail ? ` · ${fail} failing` : ""}` };
+  const over = s.status === "aborted" ? judged : total;
+  const score = !over ? { count: 0, of: total, verb: "played" as const } : fail ? { count: fail, of: over, verb: "failed" as const } : { count: pass, of: over, verb: "passed" as const };
+  if (s.status === "aborted") return { glyph: "aborted", ...score, failing: fail, text: `aborted after ${judged} of ${total}` };
+  if (fail) return { glyph: "fail", ...score, failing: fail, text: `${fail} of ${total} failed` };
+  const all = pass === total && total > 0;
+  return { glyph: all ? "pass" : "blocked", ...score, failing: 0, text: all ? "all passed" : `${pass} of ${total} passed` };
+}
+
 // Scenario × viewport matrix: one row per scenario of the run, one column per viewport the cases cover, in order.
 export type Cell = { caseId?: string; verdict?: Session["verdicts"][number] };
 export function matrix(session: Session): { viewports: string[]; rows: { scenario: Session["scenarios"][number]; cells: Cell[] }[] } {
@@ -121,12 +138,6 @@ export const ago = (iso: string, now: number) => {
   return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
 };
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-// Thumbnail width for a 56 px tall crop of a screenshot, from the viewport's aspect ratio; never under 24 px (tokens).
-export function thumbWidth(viewport: string): number {
-  const [w, h] = viewport.split("x").map(Number);
-  return w && h ? Math.max(24, Math.round((56 * w) / h)) : 56;
-}
 
 // Flow name for the big title and the rail: "exploratory:retest-todos" reads as retest-todos; retests are flagged.
 export const flowName = (s: Session) => s.flow.replace(/^exploratory:/, "");

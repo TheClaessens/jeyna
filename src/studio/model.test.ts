@@ -62,13 +62,33 @@ test("filters: lists, verdict through folded duplicates, search, toggling", () =
   expect(m.showDuplicates({ dups: "0" })).toBe(false);
 });
 
-test("matrix, duration and thumbnails", () => {
+// A session of `cases` cases with one verdict per result given, in order.
+const played = (status: "running" | "done" | "aborted", results: string[], cases = results.length) =>
+  ({
+    ...run.session!,
+    status,
+    cases: Array.from({ length: cases }, (_, i) => ({ id: `c${i}`, scenario: "S", viewport: `${i}x1` })),
+    verdicts: results.map((result, i) => ({ case: `c${i}`, result, findings: [] })),
+  }) as never;
+
+test("run outcome: the words of the rail and the score of the hero", () => {
+  expect(m.outcome(played("done", ["fail", "pass", "fail", "blocked"]))).toEqual({ glyph: "fail", count: 2, of: 4, verb: "failed", failing: 2, text: "2 of 4 failed" });
+  expect(m.outcome(played("done", ["pass", "pass"]))).toMatchObject({ glyph: "pass", count: 2, of: 2, verb: "passed", text: "all passed" });
+  expect(m.outcome(played("done", ["pass", "blocked", "skipped"]))).toMatchObject({ glyph: "blocked", count: 1, of: 3, verb: "passed", text: "1 of 3 passed" });
+  expect(m.outcome(played("done", ["pass"], 2))).toMatchObject({ text: "1 of 2 passed" }); // a case with no verdict is not a pass
+  expect(m.outcome(played("running", ["pass", "fail"], 6))).toEqual({ glyph: "running", count: 2, of: 6, verb: "played", failing: 1, text: "2 of 6 played · 1 failing" });
+  expect(m.outcome(played("running", [], 6)).text).toBe("0 of 6 played");
+  // Aborted: the score over the cases judged before it stopped.
+  expect(m.outcome(played("aborted", ["fail", "pass", "fail"], 6))).toEqual({ glyph: "aborted", count: 2, of: 3, verb: "failed", failing: 2, text: "aborted after 3 of 6" });
+  expect(m.outcome(played("aborted", ["pass"], 6))).toMatchObject({ count: 1, of: 1, verb: "passed" });
+  expect(m.outcome(played("aborted", [], 6))).toMatchObject({ count: 0, of: 6, verb: "played", text: "aborted after 0 of 6" });
+});
+
+test("matrix, duration and flow name", () => {
   const mx = m.matrix(run.session!);
   expect(mx.viewports).toEqual(["390x844", "1440x900"]);
   expect(mx.rows[0].cells[0].verdict?.result).toBe("fail");
   expect(m.duration("2026-10-17T18:04:10.342Z", "2026-10-17T18:05:51.890Z")).toBe("1 min 42 s");
   expect(m.duration("2026-10-17T18:04:10.342Z", "2026-10-17T18:04:37.000Z")).toBe("27 s");
-  expect(m.thumbWidth("1440x900")).toBe(90);
-  expect(m.thumbWidth("390x844")).toBe(26);
   expect(m.flowName({ flow: "exploratory:retest-todos" } as never)).toBe("retest-todos");
 });
