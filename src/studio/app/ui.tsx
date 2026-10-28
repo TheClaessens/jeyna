@@ -250,7 +250,7 @@ export function Card({ title, sub, children, className = "", pad = true }: { tit
 }
 
 // Copies text and says so for a moment. Localhost is a secure context, so the clipboard API is available.
-export function CopyButton({ text, label, icon, ariaLabel }: { text: string; label?: string; icon: ReactNode; ariaLabel?: string }) {
+export function CopyButton({ text, label, icon, ariaLabel, className = "" }: { text: string; label?: string; icon?: ReactNode; ariaLabel?: string; className?: string }) {
   const [done, setDone] = useState(false);
   const copy = () => {
     navigator.clipboard?.writeText(text).then(() => {
@@ -259,7 +259,7 @@ export function CopyButton({ text, label, icon, ariaLabel }: { text: string; lab
     });
   };
   return (
-    <button type="button" className={`btn ${label ? "" : "icon"}`} onClick={copy} aria-label={ariaLabel} title={text}>
+    <button type="button" className={`btn ${label ? "" : "icon"} ${className}`} onClick={copy} aria-label={ariaLabel} title={text}>
       {icon}
       {label && (done ? "Copied" : label)}
     </button>

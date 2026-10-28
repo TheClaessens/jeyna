@@ -3,13 +3,10 @@
 // captured since it opened.
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import * as m from "../model.js";
 import type { StudioIndex } from "../types.js";
 import { DraftLightbox, SavedToast, windowApi } from "./capture.js";
-import { Card } from "./ui.js";
-
-const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-const key = (k: string) => (mac ? `⌥⇧${k}` : `Alt+Shift+${k}`);
+import { FeedbackRow, key, mac } from "./feedback.js";
+import { Plate } from "./ui.js";
 
 export function LiveScreen({ index }: { index: StudioIndex }) {
   const app = index.app;
@@ -45,83 +42,85 @@ export function LiveScreen({ index }: { index: StudioIndex }) {
   const captured = w.openedAt ? index.feedback.filter((i) => i.front?.source === "live" && i.front.created >= w.openedAt!).reverse() : [];
 
   return (
-    <div className="center">
-      <main className="feedback live">
-        <section className="head">
-          <div className="title"><h1>Live</h1></div>
-          <p className="summary">Use {app.name} in its own Chrome window and snap or record feedback right where you see it. It lands in <Link to="/feedback">Feedback</Link>.</p>
+    <main className="page live">
+      {w.draft && (
+        <section className="attention draft">
+          <p>
+            The app window closed with unsaved feedback: {w.draft.capture === "snap" ? "a snap" : `a recording of ${w.draft.frames} frames`}
+            {w.draft.text.trim() && <>, “<b>{w.draft.text.trim().split("\n")[0]}</b>”</>}.
+          </p>
+          <span className="grow" />
+          <button type="button" className="btn primary" onClick={() => setFinishing(true)}>Finish it here</button>
+          <button type="button" className="btn" onClick={act("discard-draft")} disabled={busy}>Discard</button>
         </section>
+      )}
+      {finishing && w.draft && <DraftLightbox draft={w.draft} onClose={() => setFinishing(false)} onSaved={setSaved} />}
+      {saved && <SavedToast id={saved} onDone={() => setSaved(undefined)} />}
 
-        {w.draft && (
-          <Card className="launcher draft">
-            <div className="row">
-              <span>
-                The app window closed with unsaved feedback: {w.draft.capture === "snap" ? "a snap" : `a recording of ${w.draft.frames} frames`}
-                {w.draft.text.trim() && <>, “<b>{w.draft.text.trim().split("\n")[0]}</b>”</>}.
-              </span>
-              <span className="grow" />
-              <button type="button" className="btn primary" onClick={() => setFinishing(true)}>Finish it here</button>
-              <button type="button" className="btn" onClick={act("discard-draft")} disabled={busy}>Discard</button>
-            </div>
-          </Card>
-        )}
-        {finishing && w.draft && <DraftLightbox draft={w.draft} onClose={() => setFinishing(false)} onSaved={setSaved} />}
-        {saved && <SavedToast id={saved} onDone={() => setSaved(undefined)} />}
-
-        <Card className="launcher">
-          {w.open ? (
-            <div className="row">
-              <span className={`dot ${w.recording ? "rec" : "on"}`} aria-hidden="true" />
-              <span>
-                {w.recording ? "Recording in the app window" : "App window open"}{page && <> · <span className="mono">{page}</span></>}
-                {w.capturing && <span className="muted"> · capturing</span>}
-              </span>
-              <span className="grow" />
-              {w.recording && <button type="button" className="btn primary" onClick={act("stop")} disabled={busy}>Stop recording</button>}
-              <button type="button" className="btn" onClick={act("open")} disabled={busy}>Bring to front</button>
-              <button type="button" className="btn" onClick={act("close")} disabled={busy}>Close</button>
-            </div>
-          ) : up === false ? (
-            <div className="row">
-              <span>Nothing answers at <span className="mono">{app.url}</span>. Start your app, then try again.</span>
-              <span className="grow" />
-              <button type="button" className="btn" onClick={probe}>Try again</button>
+      {w.open ? (
+        <section className={`winstate ${w.recording ? "rec" : "on"}`}>
+          <h1 className="display">
+            <span className="dot" aria-hidden="true" />
+            {w.recording ? "Recording" : "App window open"}
+          </h1>
+          <p className="lead">
+            {page ? <span className="mono">{page}</span> : app.name}
+            {w.capturing && <span className="meta"> · capturing</span>}
+          </p>
+          <div className="actions">
+            {w.recording && <button type="button" className="btn primary big" onClick={act("stop")} disabled={busy}>Stop recording</button>}
+            <button type="button" className={`btn ${w.recording ? "" : "primary"}`} onClick={act("open")} disabled={busy}>Bring to front</button>
+            <button type="button" className="btn" onClick={act("close")} disabled={busy}>Close</button>
+          </div>
+        </section>
+      ) : up === false ? (
+        <Plate
+          h1
+          title="Live"
+          actions={
+            <>
+              <button type="button" className="btn primary big" onClick={probe}>Try again</button>
               <button type="button" className="btn" onClick={act("open")} disabled={busy}>Open anyway</button>
-            </div>
-          ) : (
-            <div className="row">
-              <button type="button" className="btn primary" onClick={act("open")} disabled={busy || up === null}>{busy ? "Opening…" : "Open app window"}</button>
-              <span className="mono">{app.url}</span>
-            </div>
-          )}
-          <p className="muted">Chrome, with this project's own profile in <span className="mono">.jeyna/chrome-profile/</span>, so logins are kept between sessions.</p>
-          {error && <p className="error" role="alert">{error}</p>}
-        </Card>
+            </>
+          }
+        >
+          <p>Nothing answers at <code>{app.url}</code>. Start your app, then try again.</p>
+        </Plate>
+      ) : (
+        <Plate
+          h1
+          title="Live"
+          actions={
+            <>
+              <button type="button" className="btn primary big" onClick={act("open")} disabled={busy || up === null}>{busy ? "Opening…" : "Open app window"}</button>
+              <code>{app.url}</code>
+            </>
+          }
+        >
+          <p>Use {app.name} in its own Chrome window. Snap or record right where you see something; it lands in <Link to="/feedback">Feedback</Link>.</p>
+        </Plate>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
 
-        <Card title="In the app window">
-          <dl className="keys">
-            <dt><kbd>{key("S")}</kbd></dt><dd>Snap: freeze the window, select what matters, write what should change. Or <b>Snap</b> on Jeyna's pill, bottom right.</dd>
-            <dt><kbd>{key("R")}</kbd></dt><dd>Record: choose an area, then use the app; a frame every half second, up to 20 s. {key("R")} again or Stop ends it, and you review it in place before saving. Or <b>Record</b> on the pill.</dd>
-            <dt><kbd>A</kbd></dt><dd>Select the whole window</dd>
-            <dt><kbd>{mac ? "⌘↩" : "Ctrl+↩"}</kbd></dt><dd>Save</dd>
-            <dt><kbd>Esc</kbd></dt><dd>Cancel; it asks first if you wrote something</dd>
-          </dl>
-        </Card>
+      <section className="sect">
+        <header><h2>In the app window</h2><span className="meta">or use Jeyna's pill, bottom right</span></header>
+        <div className="keys">
+          <div className="key"><kbd>{key("S")}</kbd><b>Snap</b><span>Freeze, select, write what should change</span></div>
+          <div className="key"><kbd>{key("R")}</kbd><b>Record</b><span>A frame every half second, up to 20 s</span></div>
+          <div className="key"><kbd>A</kbd><b>Whole window</b><span>Select all of it</span></div>
+          <div className="key"><kbd>{mac ? "⌘↩" : "Ctrl+↩"}</kbd><b>Save</b><span>Lands in Feedback</span></div>
+          <div className="key"><kbd>Esc</kbd><b>Cancel</b><span>Asks first if you wrote something</span></div>
+        </div>
+      </section>
 
-        {!!captured.length && (
-          <Card title="Captured in this window" pad={false} className="fblist">
-            {captured.map((i) => (
-              <Link key={i.id} to="/feedback/$feedbackId" params={{ feedbackId: i.id }} className="row">
-                <span className="id">{i.id}</span>
-                <span className="ttl">
-                  <span className="t">{i.text.split("\n")[0]}</span>
-                  <span className="where">{i.front!.url ?? "Live"} · {m.dateTime(i.front!.created)}</span>
-                </span>
-              </Link>
-            ))}
-          </Card>
-        )}
-      </main>
-    </div>
+      {!!captured.length && (
+        <section className="sect">
+          <header><h2>Captured in this window</h2></header>
+          <div className="card">{captured.map((i) => <FeedbackRow key={i.id} item={i} />)}</div>
+        </section>
+      )}
+
+      <p className="meta">Chrome with this project's own profile in <span className="mono">.jeyna/chrome-profile/</span>, so logins stay between sessions.</p>
+    </main>
   );
 }

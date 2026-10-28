@@ -127,10 +127,10 @@ export function SavedToast({ id, onDone }: { id: string; onDone: () => void }) {
   }, [id, onDone]);
   return (
     <div className="toast" role="status">
-      <span>Saved <Link to="/feedback/$feedbackId" params={{ feedbackId: id }}>{id}</Link></span>
+      <span>Saved <Link to="/feedback/$feedbackId" params={{ feedbackId: id }} className="mono">{id}</Link></span>
       <code>{prompt(id)}</code>
-      <CopyButton text={prompt(id)} label="Copy prompt" icon={<CopyIcon />} />
-      <button type="button" className="btn icon" aria-label="Dismiss" onClick={onDone}>×</button>
+      <CopyButton text={prompt(id)} label="Copy prompt" icon={<CopyIcon />} className="primary sm" />
+      <button type="button" className="btn icon sm ghost" aria-label="Dismiss" onClick={onDone}>×</button>
     </div>
   );
 }
@@ -154,10 +154,10 @@ export function Flipbook({ frames }: { frames: { file: string; ms: number }[] })
       <img src={captureUrl(frames[i].file)} alt={`Frame ${i + 1} of ${frames.length}`} />
       {/* Every frame loaded up front, so playback does not stall on the network. */}
       <div hidden>{frames.map((f) => <img key={f.file} src={captureUrl(f.file)} alt="" />)}</div>
-      <div className="row">
-        <button type="button" className="btn" onClick={play}>{playing ? "Pause" : "Play"}</button>
+      <div className="controls">
+        <button type="button" className="btn sm" onClick={play}>{playing ? "Pause" : "Play"}</button>
         <input type="range" min={0} max={frames.length - 1} value={i} onChange={(e) => (setPlaying(false), setI(Number(e.target.value)))} aria-label="Frame" />
-        <span className="mono muted">{i + 1} / {frames.length} · {(frames[i].ms / 1000).toFixed(1)} s</span>
+        <span className="mono">{i + 1} / {frames.length} · {(frames[i].ms / 1000).toFixed(1)} s</span>
       </div>
     </div>
   );

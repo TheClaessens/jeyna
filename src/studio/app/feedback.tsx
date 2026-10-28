@@ -1,23 +1,31 @@
 // Studio · Feedback (D36): every item with its status and the prompt to hand Claude, and one item's page, where the
 // developer edits the text while it is open, sets its status (done is theirs to give) or deletes it.
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FeedbackFront, FeedbackItem, FeedbackStatus } from "../../feedback.js";
 import * as m from "../model.js";
 import type { StudioIndex } from "../types.js";
 import { captureUrl, feedbackApi, Flipbook, prompt } from "./capture.js";
 import { evidenceUrl } from "./run.js";
-import { Arrow, Card, CopyButton, CopyIcon, Glyph, VerdictChip } from "./ui.js";
+import { Arrow, Card, CopyButton, CopyIcon, Glyph, Plate, VerdictChip } from "./ui.js";
 
 export const FEEDBACK_VIEWS = ["todo", "open", "processed", "done", "wontfix", "all"] as const;
 export type FeedbackView = (typeof FEEDBACK_VIEWS)[number];
 const VIEW_LABEL: Record<FeedbackView, string> = { todo: "To do", open: "Open", processed: "Processed", done: "Done", wontfix: "Won't fix", all: "All" };
+// Offered as the segmented control; open and wontfix stay reachable (and in the URL) behind "More".
+const MAIN_VIEWS: FeedbackView[] = ["todo", "processed", "done", "all"];
+const MORE_VIEWS: FeedbackView[] = ["open", "wontfix"];
 // To do is what still needs someone: open for Claude, processed for the developer's check. A broken item always shows.
 const inView = (i: FeedbackItem, v: FeedbackView) =>
   !i.front || v === "all" || (v === "todo" ? i.front.status === "open" || i.front.status === "processed" : i.front.status === v);
 export const todo = (items: FeedbackItem[]) => items.filter((i) => inView(i, "todo")).length;
 
+// The Live window's keys: ⌥⇧ on a Mac, Alt+Shift elsewhere.
+export const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+export const key = (k: string) => (mac ? `⌥⇧${k}` : `Alt+Shift+${k}`);
+
 const title = (i: FeedbackItem) => i.text.split("\n")[0] || i.id;
+const captureWords = (fr: FeedbackFront) => (fr.capture === "recording" ? `▶ recording, ${fr.frames.length} frames` : "snap");
 
 export function FeedbackStatusChip({ status, sm = true }: { status: FeedbackStatus; sm?: boolean }) {
   if (status === "open") return <span className={`chip open ${sm ? "sm" : ""}`}>open</span>;
@@ -25,65 +33,106 @@ export function FeedbackStatusChip({ status, sm = true }: { status: FeedbackStat
   return <VerdictChip kind={status === "done" ? "pass" : "wontfix"} label={status === "done" ? "done" : "won't fix"} sm={sm} />;
 }
 
+// Where it was captured: Live, or the finding (or run) and the evidence file it was drawn on.
 function Where({ front }: { front: FeedbackFront }) {
-  if (front.source === "live") return <span>Live</span>;
+  if (front.source === "live") return <>Live</>;
   return (
-    <span>
+    <span className="mono">
       {front.finding ? (
         <Link to="/runs/$runId/findings/$findingId" params={{ runId: front.run!, findingId: front.finding }}>{front.finding}</Link>
       ) : (
         <Link to="/runs/$runId" params={{ runId: front.run! }}>{front.run}</Link>
       )}{" "}
-      · {front.evidence}
+      · <a href={evidenceUrl(front.run!, front.evidence!)} target="_blank" rel="noreferrer">{front.evidence}</a>
     </span>
+  );
+}
+
+// One row: capture thumbnail, title (the link, stretched over the row), meta line, status; a processed item also gets
+// its "Checked: done" right here, a real button outside the link.
+export function FeedbackRow({ item, onError }: { item: FeedbackItem; onError?: (message: string) => void }) {
+  const fr = item.front;
+  const done = () => feedbackApi("PATCH", item.id, { status: "done" }).catch((e) => onError?.((e as Error).message));
+  return (
+    <div className="fbrow">
+      <span className="shot">{fr ? <img src={captureUrl(fr.frames[0].file)} alt="" /> : <span className="blocked"><Glyph kind="blocked" size={24} /></span>}</span>
+      <span className="body">
+        <Link to="/feedback/$feedbackId" params={{ feedbackId: item.id }} className="t">{title(item)}</Link>
+        <span className="meta">
+          <span className="mono">{item.id}</span> ·{" "}
+          {fr ? (
+            <>{captureWords(fr)} · <Where front={fr} /> · {m.dateTime(fr.created)}</>
+          ) : (
+            <span className="error">does not parse: {item.errors[0]}</span>
+          )}
+        </span>
+      </span>
+      {fr && (
+        <span className="side">
+          <FeedbackStatusChip status={fr.status} />
+          {fr.status === "processed" && onError && <button type="button" className="btn sm" onClick={done}>Checked: done</button>}
+        </span>
+      )}
+    </div>
   );
 }
 
 export function FeedbackListScreen({ index }: { index: StudioIndex }) {
   const { show: view = "todo" } = useSearch({ strict: false }) as { show?: FeedbackView };
   const navigate = useNavigate();
+  const [error, setError] = useState("");
   const items = [...index.feedback].reverse().filter((i) => inView(i, view)); // newest first
+  const count = (v: FeedbackView) => index.feedback.filter((i) => i.front && inView(i, v)).length;
+  const go = (v: FeedbackView) => navigate({ to: "/feedback", search: v === "todo" ? {} : { show: v }, replace: true } as never);
   return (
-    <div className="center">
-      <main className="feedback">
-        <section className="head">
-          <div className="title"><h1>Feedback</h1></div>
-          <p className="summary">Snap or record on <Link to="/live">Live</Link> or on a finding's evidence. Then hand it to Claude:</p>
-          <div className="row">
-            <code className="prompt">{prompt()}</code>
-            <CopyButton text={prompt()} label="Copy prompt" icon={<CopyIcon />} />
-            <span className="muted">lists what is to do; <span className="mono">/jeyna:feedback-next</span> takes the oldest open item.</span>
-          </div>
-        </section>
+    <main className="page fb">
+      <section className="fbhero">
+        <h1 className="display">Feedback</h1>
+        <p className="lead">Snap or record on <Link to="/live">Live</Link> or on a finding's evidence, then hand it to Claude.</p>
+        <div className="promptrow">
+          <code className="pill">{prompt()}</code>
+          <CopyButton text={prompt()} label="Copy prompt" className="primary big" />
+          <span className="meta">lists what is to do · <span className="mono">/jeyna:feedback-next</span> takes the oldest open item</span>
+        </div>
+      </section>
+
+      <div className="views">
         <div role="group" aria-label="Status" className="seg">
-          {FEEDBACK_VIEWS.map((v) => (
-            <button key={v} type="button" aria-pressed={v === view} onClick={() => navigate({ to: "/feedback", search: v === "todo" ? {} : { show: v }, replace: true } as never)}>
-              {VIEW_LABEL[v]} <span className="n">{index.feedback.filter((i) => i.front && inView(i, v)).length}</span>
+          {MAIN_VIEWS.map((v) => (
+            <button key={v} type="button" aria-pressed={v === view} onClick={() => go(v)}>
+              {VIEW_LABEL[v]} <span className="n">{count(v)}</span>
             </button>
           ))}
         </div>
-        <Card className="fblist" pad={false}>
-          {items.map((i) => (
-            <Link key={i.id} to="/feedback/$feedbackId" params={{ feedbackId: i.id }} className="row">
-              <span className="thumb">{i.front ? <img src={captureUrl(i.front.frames[0].file)} alt="" /> : <Glyph kind="blocked" size={20} />}</span>
-              <span className="id">{i.id}</span>
-              <span className="ttl">
-                <span className="t">{title(i)}</span>
-                <span className="where">
-                  {i.front ? (
-                    <>{i.front.capture === "recording" ? `recording · ${i.front.frames.length} frames` : "snap"} · {i.front.source === "live" ? "Live" : `${i.front.finding ?? i.front.run} · ${i.front.evidence}`} · {m.dateTime(i.front.created)}</>
-                  ) : (
-                    <span className="error">does not parse: {i.errors[0]}</span>
-                  )}
-                </span>
-              </span>
-              {i.front && <FeedbackStatusChip status={i.front.status} />}
-            </Link>
-          ))}
-          {!items.length && <p className="empty">{index.feedback.length ? "Nothing here with this status." : "No feedback yet."}</p>}
-        </Card>
-      </main>
-    </div>
+        <details className="more" open={MORE_VIEWS.includes(view)}>
+          <summary>More</summary>
+          <div role="group" aria-label="More statuses" className="seg">
+            {MORE_VIEWS.map((v) => (
+              <button key={v} type="button" aria-pressed={v === view} onClick={() => go(v)}>
+                {VIEW_LABEL[v]} <span className="n">{count(v)}</span>
+              </button>
+            ))}
+          </div>
+        </details>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+
+      {items.length ? (
+        <section className="card">
+          {items.map((i) => <FeedbackRow key={i.id} item={i} onError={setError} />)}
+        </section>
+      ) : !index.feedback.length ? (
+        <Plate title="No feedback yet.">
+          <p>Open <Link to="/live">Live</Link> and press <code>{key("S")}</code>.</p>
+        </Plate>
+      ) : view === "todo" ? (
+        <Plate title="All quiet on deck.">
+          <p>Nothing needs you.</p>
+        </Plate>
+      ) : (
+        <p className="meta">Nothing here with this status.</p>
+      )}
+    </main>
   );
 }
 
@@ -92,10 +141,13 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
   const fr = item.front;
   const [text, setText] = useState(item.text);
   const [error, setError] = useState("");
+  const [source, setSource] = useState(false);
+  const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => setText(item.text), [item.text]);
 
   const act = (f: () => Promise<unknown>) => () => {
     setError("");
+    if (menu.current) menu.current.open = false;
     f().catch((e) => setError((e as Error).message));
   };
   const status = (s: FeedbackStatus) => act(() => feedbackApi("PATCH", item.id, { status: s }));
@@ -104,72 +156,89 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
     await feedbackApi("DELETE", item.id);
     navigate({ to: "/feedback" } as never);
   });
+  const st = fr?.status;
 
   return (
-    <div className="center">
-      <main className="finding">
-        <nav aria-label="Feedback navigation" className="fnav">
-          <Link to="/feedback" className="back"><Arrow dir="left" />Feedback</Link>
-        </nav>
-
-        <section className="fhead">
-          <span className="id">{item.id}</span>
-          <h1>{title(item)}</h1>
-          {fr && (
-            <div className="chips">
-              <FeedbackStatusChip status={fr.status} sm={false} />
-              <span className="vr" aria-hidden="true" />
-              <span className="chip meta">capture <b>{fr.capture === "recording" ? `recording · ${fr.frames.length} frames` : "snap"}</b></span>
-              <span className="chip meta">from <b><Where front={fr} /></b></span>
-              <span className="chip meta">created <b className="mono" title={fr.created}>{m.dateTime(fr.created)}</b></span>
-              {fr.note && <span className="chip meta">note <b>{fr.note}</b></span>}
-            </div>
-          )}
-        </section>
-
-        {!!item.errors.length && (
-          <Card className="attention" pad={false} title={<><Glyph kind="blocked" size={16} />Needs attention</>} sub={`.jeyna/feedback/${item.path}`}>
-            <div className="row"><ul>{item.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></div>
-          </Card>
-        )}
-
-        <section className="tools">
-          <div className="row">
-            <code className="prompt">{prompt(item.id)}</code>
-            <CopyButton text={prompt(item.id)} label="Copy prompt" icon={<CopyIcon />} />
-            <span className="vr" aria-hidden="true" />
-            {fr?.status === "processed" && <button type="button" className="btn primary" onClick={status("done")}>Checked: done</button>}
-            {fr && fr.status !== "open" && <button type="button" className="btn" onClick={status("open")}>Reopen</button>}
-            {fr && fr.status !== "wontfix" && fr.status !== "done" && <button type="button" className="btn" onClick={status("wontfix")}>Won't fix</button>}
-            <button type="button" className="btn danger" onClick={remove}>Delete</button>
+    <main className="page fb">
+      <nav aria-label="Feedback navigation" className="fbnav">
+        <Link to="/feedback" className="back"><Arrow dir="left" />Feedback</Link>
+        <span className="grow" />
+        <button type="button" className="btn ghost" aria-pressed={source} onClick={() => setSource(!source)}>Source</button>
+        <details className="menu" ref={menu} onKeyDown={(e) => e.key === "Escape" && (e.currentTarget.open = false)}>
+          <summary className="btn icon" aria-label="More: reopen, won't fix, delete">⋯</summary>
+          <div className="pop">
+            {fr && st !== "open" && <button type="button" onClick={status("open")}>Reopen</button>}
+            {fr && st !== "wontfix" && st !== "done" && <button type="button" onClick={status("wontfix")}>Won't fix</button>}
+            <button type="button" className="danger" onClick={remove}>Delete…</button>
           </div>
-          {error && <p className="error" role="alert">{error}</p>}
-        </section>
+        </details>
+      </nav>
 
+      {!!item.errors.length && (
+        <Card className="attention" pad={false} title={<><Glyph kind="blocked" size={16} />Needs attention</>} sub={`.jeyna/feedback/${item.path}`}>
+          <div className="row"><ul>{item.errors.map((e, i) => <li key={i}>{e}</li>)}</ul></div>
+        </Card>
+      )}
+
+      <section className={fr ? "fbsplit" : "fbstory"}>
         {fr && (
-          <Card title="Capture" className="evidence" sub={fr.source === "evidence" && <a href={evidenceUrl(fr.run!, fr.evidence!)} target="_blank" rel="noreferrer">full evidence image</a>}>
+          <figure className="stage">
             {fr.capture === "recording" ? <Flipbook frames={fr.frames} /> : <img src={captureUrl(fr.frames[0].file)} alt={`Capture of ${item.id}`} />}
-          </Card>
+            <figcaption className="mono">
+              {captureWords(fr)}{fr.viewport && ` · ${fr.viewport.width} × ${fr.viewport.height}`}
+              {fr.source === "evidence" && <> · <a href={evidenceUrl(fr.run!, fr.evidence!)} target="_blank" rel="noreferrer">full evidence image</a></>}
+            </figcaption>
+          </figure>
         )}
+        <div className="fbstory">
+          <span className="mono meta">{item.id}</span>
+          <h1 className="title">{title(item)}</h1>
+          {fr && (
+            <>
+              <span><FeedbackStatusChip status={fr.status} sm={false} /></span>
+              <p className="meta">
+                from <Where front={fr} />{fr.url && <> · <span className="mono">{fr.url}</span></>} · <span title={fr.created}>{m.dateTime(fr.created)}</span>
+              </p>
+              {fr.note && <p className="note"><span className="meta">Note</span> {fr.note}</p>}
+            </>
+          )}
 
-        <Card title="Feedback" sub={fr?.status === "open" ? "editable while open" : "reopen to edit"}>
-          {fr?.status === "open" ? (
+          {source ? (
+            <div className="fbsrc">
+              <span className="mono meta">{index.root}/.jeyna/feedback/{item.path}</span>
+              <pre>{item.source}</pre>
+            </div>
+          ) : st === "open" ? (
             <form className="fbtext" onSubmit={(e) => (e.preventDefault(), act(() => feedbackApi("PATCH", item.id, { text }))())}>
-              <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} aria-label="Feedback text" />
-              <div className="row">
-                <button type="submit" className="btn primary" disabled={text.trim() === item.text || !text.trim()}>Save text</button>
-                {text !== item.text && <button type="button" className="btn" onClick={() => setText(item.text)}>Discard changes</button>}
+              <label>
+                What should change
+                <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} />
+              </label>
+              <div className="actions">
+                <CopyButton text={prompt(item.id)} label={`Copy ${prompt(item.id)}`} icon={<CopyIcon />} className="primary" />
+                <button type="submit" className="btn" disabled={text.trim() === item.text || !text.trim()}>Save text</button>
+                {text !== item.text && <button type="button" className="btn ghost" onClick={() => setText(item.text)}>Discard changes</button>}
               </div>
+              <p className="meta">Paste it in Claude Code; Claude marks it processed, you check it and mark it done.</p>
             </form>
           ) : (
-            <p className="fbbody">{item.text}</p>
+            <>
+              <p className="fbbody">{item.text}</p>
+              <div className="actions">
+                {st === "processed" && (
+                  <>
+                    <button type="button" className="btn primary" onClick={status("done")}>Checked: done</button>
+                    <CopyButton text={prompt(item.id)} label="Copy prompt" icon={<CopyIcon />} />
+                  </>
+                )}
+                {(st === "done" || st === "wontfix") && <button type="button" className="btn primary" onClick={status("open")}>Reopen</button>}
+              </div>
+              {fr && <p className="meta">Reopen to edit the text.</p>}
+            </>
           )}
-        </Card>
-
-        <Card className="source" title="Source" sub={<span className="mono">{index.root}/.jeyna/feedback/{item.path}</span>}>
-          <pre>{item.source}</pre>
-        </Card>
-      </main>
-    </div>
+          {error && <p className="error" role="alert">{error}</p>}
+        </div>
+      </section>
+    </main>
   );
 }
