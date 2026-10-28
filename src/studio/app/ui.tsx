@@ -86,12 +86,6 @@ export const Arrow = ({ dir = "right", color }: { dir?: "left" | "right"; color?
     )}
   </svg>
 );
-export const DupMark = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M6 4v8h12" />
-    <path d="M14 8l4 4-4 4" />
-  </svg>
-);
 export const CopyIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="9" y="9" width="13" height="13" rx="2" />
@@ -116,10 +110,6 @@ export function VerdictChip({ kind, label, sm }: { kind: GlyphKind; label?: stri
     </span>
   );
 }
-
-export const RunStatusChip = ({ status, sm }: { status: Session["status"]; sm?: boolean }) => (
-  <VerdictChip kind={status === "done" ? "pass" : status} label={status} sm={sm} />
-);
 
 // Severity: a square and the word on its own tint; severity carries colour, kind never does. Small by default.
 export const Severity = ({ severity, sm = true }: { severity: FindingFront["severity"]; sm?: boolean }) => (
