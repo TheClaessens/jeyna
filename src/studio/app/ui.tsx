@@ -1,4 +1,4 @@
-// Shared pieces: the glyph set (one, nowhere redrawn), the chip in its two sizes, and the top bar.
+// Shared pieces: the glyph set (one, nowhere redrawn), the chip in its two sizes, the top bar, the diamond, the crab plate.
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import type { Session } from "../../schema.js";
@@ -121,9 +121,9 @@ export const RunStatusChip = ({ status, sm }: { status: Session["status"]; sm?: 
   <VerdictChip kind={status === "done" ? "pass" : status} label={status} sm={sm} />
 );
 
-// Severity: colour and a square, no fill (the heat ramp). As a chip only in the counts row and the finding header.
-export const Severity = ({ severity }: { severity: FindingFront["severity"] }) => (
-  <span className={`sev ${severity}`}>
+// Severity: a square and the word on its own tint; severity carries colour, kind never does. Small by default.
+export const Severity = ({ severity, sm = true }: { severity: FindingFront["severity"]; sm?: boolean }) => (
+  <span className={`chip sev ${severity} ${sm ? "sm" : ""}`}>
     <Glyph kind="severity" />
     {severity}
   </span>
@@ -156,9 +156,10 @@ export function StatusChip({ front, runId, sm = true }: { front: FindingFront; r
   );
 }
 
+// The mark, drawn in ink. The "Jeyna" wordmark beside it names the link, so the mark itself is hidden.
 export function Anchor() {
   return (
-    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Jeyna">
+    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="32" cy="10.5" r="6.5" />
       <path d="M32 7 L35.5 10.5 L32 14 L28.5 10.5 Z" fill="#8FD3FF" stroke="currentColor" strokeWidth="1.5" />
       <path d="M19 23 H45" />
@@ -176,63 +177,63 @@ export function Anchor() {
 
 export type Section = "playtests" | "live" | "feedback";
 
-export function TopBar({ app, section, run, findingId, feedbackId, todo, generated, connected }: { app?: string; section: Section; run?: Session | null; findingId?: string; feedbackId?: string; todo: number; generated?: string; connected: boolean }) {
+// The bar: wordmark, three sections, the watch. No breadcrumbs, no run chip; a lost sidecar stays visible in words.
+export function TopBar({ app, section, todo, generated, connected }: { app?: string; section: Section; todo: number; generated?: string; connected: boolean }) {
   const now = useNow();
   return (
     <header className="top">
-      <Link to="/" className="mark">
+      <Link to="/" className="brand">
         <Anchor />
-        <span>Jeyna studio</span>
+        <b>Jeyna</b>
       </Link>
       <nav aria-label="Sections" className="tabs">
         <Link to="/" aria-current={section === "playtests" ? "page" : undefined}>Playtests</Link>
         <Link to="/live" aria-current={section === "live" ? "page" : undefined}>Live</Link>
         <Link to="/feedback" aria-current={section === "feedback" ? "page" : undefined}>
-          Feedback{todo ? <span className="n">{todo}</span> : null}
+          Feedback{todo ? <span className="n" title={`${todo} to do`}>{todo}</span> : null}
         </Link>
       </nav>
-      <nav aria-label="Breadcrumb" className="crumbs">
-        {app && (
-          <>
-            <Link to="/">{app}</Link>
-            <span className="sep">/</span>
-            {section === "feedback" && feedbackId ? <Link to="/feedback">feedback</Link> : section === "playtests" ? <Link to="/">playtests</Link> : <span className="here">{section}</span>}
-          </>
-        )}
-        {feedbackId && (
-          <>
-            <span className="sep">/</span>
-            <span className="here">{feedbackId}</span>
-          </>
-        )}
-        {run && (
-          <>
-            <span className="sep">/</span>
-            {findingId ? (
-              <Link to="/runs/$runId" params={{ runId: run.id }} search={(s) => s}>
-                {run.id}
-              </Link>
-            ) : (
-              <span className="here">{run.id}</span>
-            )}
-          </>
-        )}
-        {findingId && (
-          <>
-            <span className="sep">/</span>
-            <span className="here">{findingId}</span>
-          </>
-        )}
-      </nav>
-      <div className="right">
-        <span className={`watch ${connected ? "" : "off"}`}>
-          {connected ? `watching .jeyna/${generated ? ` · last change ${ago(generated, now)}` : ""}` : "studio disconnected · retrying"}
+      {connected ? (
+        <span className="watch" title={`watching .jeyna/${generated ? ` · last change ${ago(generated, now)}` : ""}`}>
+          <Diamond />
+          {app ?? "watching .jeyna/"}
         </span>
-        {run && <RunStatusChip status={run.status} sm />}
-      </div>
+      ) : (
+        <span className="watch off">
+          <Diamond />
+          disconnected · retrying
+        </span>
+      )}
     </header>
   );
 }
+
+// The frost diamond, the system mark for "here": the watch, the current run, a running run (`live` pulses).
+export const Diamond = ({ live }: { live?: boolean }) => <span className={`diamond ${live ? "live" : ""}`} aria-hidden="true" />;
+
+// The crab on an ink plate, for empty and idle moments only, never beside a failure. `h1` when it heads the page.
+export function Plate({ title, children, actions, h1 }: { title: ReactNode; children?: ReactNode; actions?: ReactNode; h1?: boolean }) {
+  const H = h1 ? "h1" : "h2";
+  return (
+    <section className="plate">
+      <img src="/crab.svg" alt="" />
+      <div className="words">
+        <H className="display">{title}</H>
+        {children && <div className="said">{children}</div>}
+        {actions && <div className="actions">{actions}</div>}
+      </div>
+    </section>
+  );
+}
+
+// A toggle drawn over a real checkbox, so keyboard, label and screen readers work as for any checkbox.
+export const Switch = ({ checked, onChange, children }: { checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }) => (
+  <label className="switch">
+    <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    <i aria-hidden="true" />
+    {children}
+  </label>
+);
 
 export function Card({ title, sub, children, className = "", pad = true }: { title?: ReactNode; sub?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
   return (

@@ -166,6 +166,10 @@ test("evidence is served from the run folder and nothing outside it", async () =
   const page = await fetch(`${url}/runs/2026-10-17-todos/findings/PT-todos-001`);
   expect(page.headers.get("content-type")).toContain("text/html");
   expect(await page.text()).toContain('<script type="module" src="/app.js">');
+  // The crab ships beside the mark (empty and idle moments).
+  const crab = await fetch(`${url}/crab.svg`);
+  expect(crab.headers.get("content-type")).toBe("image/svg+xml");
+  expect(await crab.text()).toContain("Jeyna the Crab");
 });
 
 test("feedback: the studio page creates, edits and deletes items; the index carries them; other origins are refused (D36)", async () => {

@@ -301,7 +301,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     }
   }
   const asset = basename(url.pathname);
-  if (["app.js", "app.css", "anchor.svg"].includes(asset)) return sendFile(res, join(assets, asset));
+  if (["app.js", "app.css", "anchor.svg", "crab.svg"].includes(asset)) return sendFile(res, join(assets, asset));
   return sendFile(res, join(assets, "index.html")); // the UI routes /runs/… itself
 }
 

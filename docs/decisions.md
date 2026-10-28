@@ -863,7 +863,7 @@ Not applied, recorded for later: staging by path instead of directory (a stray u
 The studio from the architecture doc and the design canvas (Studio · Run, Studio · Finding, Tokens), built against the four runs in `sample-app/.jeyna/`. Choices made on the way, D13's open install question first.
 
 **Install path (settles D13's "decided in v1")**
-- The studio ships inside the plugin as committed bundles under `plugin/studio/`: `jeyna-studio.mjs` (the sidecar), `app.js` and `app.css` (the UI), `index.html`, `anchor.svg` (docs/design/jeyna-anchor.svg, favicon and top-bar mark). `npm run build` produces them with esbuild next to the MCP bundle; `scripts/check.mjs` fails when `plugin/studio` differs from the index after a build, as it does for `plugin/server`.
+- The studio ships inside the plugin as committed bundles under `plugin/studio/`: `jeyna-studio.mjs` (the sidecar), `app.js` and `app.css` (the UI), `index.html`, `anchor.svg` (docs/design/jeyna-anchor.svg, favicon and top-bar mark), `crab.svg` (docs/design/jeyna-the-crab.svg, the crab of empty and idle moments). `npm run build` produces them with esbuild next to the MCP bundle; `scripts/check.mjs` fails when `plugin/studio` differs from the index after a build, as it does for `plugin/server`.
 - `/jeyna:studio [port]` runs `node ${CLAUDE_PLUGIN_ROOT}/studio/jeyna-studio.mjs --project ${CLAUDE_PROJECT_DIR} --port 4710` in the background and gives the developer the URL. No npm, no npx, nothing in the project's dependencies: the same shape as the MCP server. `npm run studio` does the same against `sample-app/` for development. Pending live verification (Claude Code 2.1.302; `/reload-plugins` first): the skill text, not the sidecar.
 
 **Stack**

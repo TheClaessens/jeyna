@@ -8,7 +8,7 @@ import { FindingScreen } from "./finding.js";
 import { LiveScreen } from "./live.js";
 import { Rail, RunScreen } from "./run.js";
 import { useStudio } from "./store.js";
-import { type Section, TopBar } from "./ui.js";
+import { Plate, type Section, TopBar } from "./ui.js";
 import "../overlay/overlay.css";
 import "./studio.css";
 
@@ -25,13 +25,13 @@ const stringifySearch = (o: Record<string, unknown>) => {
 
 function Root() {
   const { index, connected } = useStudio();
-  const { runId, findingId, feedbackId } = useParams({ strict: false }) as { runId?: string; findingId?: string; feedbackId?: string };
+  const { runId } = useParams({ strict: false }) as { runId?: string };
   const path = useLocation({ select: (l) => l.pathname });
   const section: Section = path.startsWith("/live") ? "live" : path.startsWith("/feedback") ? "feedback" : "playtests";
   const run = runId ? index?.runs.find((r) => r.id === runId) : undefined;
   return (
     <div className="app">
-      <TopBar app={run?.session?.app ?? index?.app?.name} section={section} run={run ? (run.session ?? { id: run.id, status: "aborted" } as never) : undefined} findingId={findingId} feedbackId={feedbackId} todo={index ? todo(index.feedback) : 0} generated={index?.generated} connected={connected} />
+      <TopBar app={run?.session?.app ?? index?.app?.name} section={section} todo={index ? todo(index.feedback) : 0} generated={index?.generated} connected={connected} />
       {index ? <Outlet /> : <p className="empty-state">{connected ? "Reading .jeyna/playtests/…" : "Connecting to the studio sidecar…"}</p>}
     </div>
   );
@@ -40,7 +40,15 @@ function Root() {
 function Home() {
   const { index } = useStudio();
   if (!index) return null;
-  if (!index.runs.length) return <p className="empty-state">No runs yet in .jeyna/playtests/. Start one with /jeyna:playtest; it appears here as it is written.</p>;
+  if (!index.runs.length) {
+    return (
+      <main className="page">
+        <Plate h1 title="No runs yet.">
+          <p>Run <code>/jeyna:playtest</code> to send the testers out.</p>
+        </Plate>
+      </main>
+    );
+  }
   return <Navigate to="/runs/$runId" params={{ runId: index.runs[0].id }} replace />;
 }
 
