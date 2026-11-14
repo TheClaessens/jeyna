@@ -1,13 +1,16 @@
 // Jeyna studio UI: TanStack Router (the routing half of TanStack Start) over the sidecar's SSE index. Playtests (run,
 // finding), Feedback (board, item) and Live, beside one sidebar.
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet, RouterProvider, useLocation, useParams } from "@tanstack/react-router";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { FeedbackListScreen, FeedbackScreen, todo } from "./feedback.js";
+import * as m from "../model.js";
+import { pageTitle, yourTurn } from "./derive.js";
+import { FeedbackListScreen, FeedbackScreen } from "./feedback.js";
 import { FindingScreen } from "./finding.js";
 import { LiveScreen } from "./live.js";
 import { RunScreen } from "./run.js";
 import { useStudio } from "./store.js";
-import { type Section, Sidebar, Vacant } from "./ui.js";
+import { HelpSheet, type Section, Sidebar, Vacant } from "./ui.js";
 import "../overlay/overlay.css";
 import "./studio.css";
 
@@ -21,17 +24,72 @@ const stringifySearch = (o: Record<string, unknown>) => {
   return s ? `?${s}` : "";
 };
 
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+
+// The page's heading, or the page itself, gets the focus (D42). Not when the page put the focus inside itself already
+// (a link kept across the change, a card it restored), so the page's own keyboard work is never undone.
+function focusPage(main: HTMLElement) {
+  const at = document.activeElement;
+  if (at && at !== document.body && main.contains(at)) return false;
+  const h1 = main.querySelector<HTMLElement>("h1") ?? main;
+  if (!h1.hasAttribute("tabindex")) h1.setAttribute("tabindex", "-1");
+  h1.focus({ preventScroll: true });
+  return true;
+}
+
 function Root() {
   const { index, connected } = useStudio();
   const { runId } = useParams({ strict: false }) as { runId?: string };
   const path = useLocation({ select: (l) => l.pathname });
   const section: Section = path.startsWith("/live") ? "live" : path.startsWith("/feedback") ? "feedback" : "playtests";
+  const main = useRef<HTMLElement>(null);
+  const [help, setHelp] = useState(false);
+  const [said, setSaid] = useState("");
+  const title = pageTitle(path, index);
+
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+  // On every route change but the first load (and its redirect from /): focus the page, or say where we are when the
+  // focus stays put.
+  const prev = useRef(path);
+  useEffect(() => {
+    const from = prev.current;
+    prev.current = path;
+    if (from === path || from === "/") return;
+    const frame = requestAnimationFrame(() => main.current && !focusPage(main.current) && setSaid(document.title));
+    return () => cancelAnimationFrame(frame);
+  }, [path]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      setHelp(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const skip = (e: MouseEvent) => {
+    e.preventDefault();
+    if (main.current) focusPage(main.current) || main.current.focus();
+  };
   return (
     <div className="app">
-      <Sidebar index={index} connected={connected} section={section} runId={runId} todo={index ? todo(index.feedback) : 0} />
-      <main className="main">
+      <a href="#main" className="skip" onClick={skip}>Skip to content</a>
+      <Sidebar index={index} connected={connected} section={section} runId={runId} yours={index ? yourTurn(index.feedback) : 0} onHelp={() => setHelp(true)} />
+      <main className="main" id="main" ref={main} tabIndex={-1}>
+        {index && !connected && (
+          <p className="stale" role="status">
+            I lost the studio sidecar. This page shows the files as they were at {m.hm(index.generated)} and may be out of date.
+            I keep trying to reconnect; if it does not come back, run <span className="mono">/jeyna:studio</span> again.
+          </p>
+        )}
         {index ? <Outlet /> : <p className="meta">{connected ? "Reading .jeyna/…" : "Connecting to the studio sidecar…"}</p>}
       </main>
+      <span className="sr" role="status">{said}</span>
+      {help && <HelpSheet onClose={() => setHelp(false)} />}
     </div>
   );
 }
@@ -100,7 +158,8 @@ const liveRoute = createRoute({ getParentRoute: () => rootRoute, path: "/live", 
 const feedbackListRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/feedback",
-  validateSearch: (s: Record<string, unknown>): { view?: "list" } => (s.view === "list" ? { view: "list" } : {}),
+  // No view: List under 900 px, beside a terminal; Tiles above (D42).
+  validateSearch: (s: Record<string, unknown>): { view?: "list" | "tiles" } => (s.view === "list" || s.view === "tiles" ? { view: s.view } : {}),
   component: FeedbackListPage,
 });
 const feedbackRoute = createRoute({ getParentRoute: () => rootRoute, path: "/feedback/$feedbackId", component: FeedbackPage });

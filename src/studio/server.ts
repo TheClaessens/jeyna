@@ -170,6 +170,7 @@ function startWatch() {
 const TYPES: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml",
   ".md": "text/plain; charset=utf-8", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
+  ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
 };
 
 function sendFile(res: ServerResponse, path: string) {
@@ -310,7 +311,10 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     }
   }
   const asset = basename(url.pathname);
-  if (["app.js", "app.css", "anchor.svg", "crab.svg"].includes(asset)) return sendFile(res, join(assets, asset));
+  if (["app.js", "app.css", "anchor.svg", "crab.svg", "crab-day.svg"].includes(asset)) return sendFile(res, join(assets, asset));
+  // The fonts and their licences (D42), by bare file name.
+  const font = /^\/fonts\/([\w-]+\.(?:woff2|txt))$/.exec(url.pathname);
+  if (font) return sendFile(res, join(assets, "fonts", font[1]));
   return sendFile(res, join(assets, "index.html")); // the UI routes /runs/… itself
 }
 
