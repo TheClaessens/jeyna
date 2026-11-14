@@ -1242,3 +1242,56 @@ Issue #17. No account is held by two testers at once (D10), so a project with on
 - `src/session.ts` (`planTesters`, `createAccount`, `session_start`, `brief`, `spawnPrompt`), `src/accounts.ts` (created accounts, `CREATED_MAX`, `createdStamp`), `src/browser.ts` (account lookup, scout), `src/server.ts` (redactor stamp), `src/schema.ts` (`app.new_account`, `tester.parallel`, reserved `new`, `preconditions?`, `focus?`), `src/flows.ts` (`flowSection`), `sample-app/server.mjs`; tests: new `src/newaccount.test.ts`, `src/session.test.ts`, `src/flow.test.ts`, `src/hooks.test.ts`, `src/run.test.ts`, `src/server.test.ts`. Both bundles rebuilt.
 - `plugin/skills/playtest/SKILL.md` (scout, exploratory `focus`, retest, steps 3–5), `plugin/agents/jeyna-tester.md` (allowlist, opening paragraph), `plugin/skills/init/SKILL.md`, `plugin/templates/jeyna.config.yaml`.
 - Docs: analysis F2.5, F4.2, §5.2 (Session, Config), §5.4 (`session_start`, `brief`), §5.6, §5.8 step 4, §7 Q1; architecture (tester line, run family, config and conventions lines, prompt row); concept (tool count, run family); GLOSSARY (Batch, Account, Brief).
+
+## D42 · 2026-11-14 · Studio: the design critique round (amends D34, D36, D37, D38)
+
+A design critique of the studio (27 of 40; three P1s: the capture panel unreadable in Night watch, the hand-off that ends before the retest, holes in the keyboard, screen-reader and Day watch paths) was fixed in three parts, then one pass over the whole. Routes, file formats and the sidecar's API are unchanged; no schema change.
+
+**Voice**
+
+- Jeyna reports to the developer, in the README's tone: plain, short, concrete sentences that say what to do next. "You" is the developer; "I" is Jeyna, and only for what she played, recorded or could not do ("I could not copy", "I recorded no problems"). The agent's run `summary` is shown as written. No nautical lines, no exclamation marks, no emoji, and the words are `GLOSSARY.md`'s: a file that fails validation "does not parse" everywhere.
+
+**Shell, faces and colour (amends D34's and D38's fonts and Day watch)**
+
+- The studio serves its own faces and asks no other host for anything: the latin-subset variable woff2 of Geist, Geist Mono and Bricolage Grotesque, from `@fontsource-variable` devDependencies, copied by `build.mjs` with their OFL licences to `plugin/studio/fonts/`. Pixelify Sans is dropped; the wordmark is Bricolage 700.
+- Day watch: meta, frost, clay and gold are darkened to read 4.5:1 as text on every surface they sit on, the stage and the tints included, and grey 3:1 on the ground (the aborted score now uses meta). Night watch is unchanged. In Day watch the crab sits on a light tile, `crab-day.svg`, made by `build.mjs` from the crab.
+- Two scales in `studio.css`, stated at its top. Type, px: 12 · 13 · 14 · 15 (body) · 18 · 20 · 22 · 26 · 32 · 40 · 56 · 68; it was 20 px sizes plus a 44 inline. Radius, px: 3 · 6 · 10 · 14 · 18 · 24, 50 % for dots and 999 px for pills, and a corner inside a bordered box takes the box's radius less the border; it was 15 values. Each near-duplicate moved by 1 or 2 px; the one larger move is the Feedback page heading, 44 to 40 like every other page heading. The small uppercase section label (Runs, Expected, Steps to reproduce, What Claude changed…) is one rule. `overlay.css` and `window.css` keep literal values (they run inside other apps) on the same steps.
+- On a route change the focus goes to the page's h1 (or `main`), unless the page already put it inside itself, and the tab title comes from `pageTitle()`: the page, then the project. A skip link is the first tab stop. On a run page of the sample data that is 1 stop before the content instead of 13.
+- Under 900 px the sidebar is one top row: the help control is the `?` alone (its name stays "Help and keys"), and the project's state word shows only when it is not "watching". At phone width the sections take a second row.
+- `?` opens a help sheet: every key, grouped by page (everywhere, a run, a finding, Feedback, a feedback item, selecting a region, the app window from Live), and five words from the glossary. A key added to a page is added to `KEYS` in `ui.tsx`.
+
+**The run and the finding (amends D38)**
+
+- The run page's lead is computed in `model.ts` from the files: what to fix first and why, or the retest's outcome, or why the run stopped. The agent's `summary` follows, clamped to two lines with "Read the whole summary". The score is 68 px beside the run's facts.
+- Problems order by severity, then the one seen in more cases first. Fixed problems are their own group, at full legibility, and won't-fix problems another, both after the open ones. The legend and the `j` / `k` hint sit right of the "problems open" heading when the row has room, else on one line of their own under it.
+- A retest is linked by the playtest skill's existing naming: its one scenario is named `Retest <id>: <title>` and described `Retest of <id> from run <run>.`, the same id in both; otherwise no link. What fixed a finding is its latest passing retest, else the run its status note names, else only the note. A fixed finding says so first, with then-and-now screenshots when both exist, and lists its retests.
+- The hand-off sits in a sticky bar beside previous and next: "Copy for Claude" (`c`) copies an instruction with the finding file's absolute path and the retest command; "Copy retest" (`r`) copies `/jeyna:playtest <id>`, adding `from run <run>` when a newer run reuses the id. A copy leaves a next-step line.
+- Thumbnails and contact-sheet frames show the whole screenshot, with the verdict in a caption row under the frame. Under 900 px a runs strip replaces the run select. Report is read inside the studio as plain text: the sidecar's markdown parser has no table support.
+
+**Feedback (amends D36)**
+
+- The Feedback badge counts only what waits on the developer: processed items and files that do not parse. "Checked: done" confirms in a toast with Undo, which puts the items back to `processed` with Claude's note kept (D40). The item page shows "What Claude changed". Under 900 px the board defaults to List with the developer's column ("Claude did it") first. `j` / `k` move across the board.
+- An unsaved edit to an item's text asks before any way off the page.
+
+**Capture (amends D37)**
+
+- The capture overlay stays on literal values but mirrors Day watch (the pill, toast and recording HUD mirror Night watch), and is self-contained: its own `color-scheme`, explicit backgrounds and its own `kbd` rule. A test guards 4.5:1 for its text over an app page that declares `color-scheme: dark`.
+- A docked panel never goes above the hint bar, and "Move" cycles it through the corners from the keyboard. Shown at a third of full size or less, the lightbox preselects the whole image.
+- A saved toast takes the focus on its action and lingers while it is held or hovered (`useLinger`); Esc dismisses it and gives the focus back. Recording progress is shown in seconds, "0:07 / 0:20", gold near the end. Live re-probes `app.url` when the tab gets the focus back and names `.jeyna/jeyna.config.yaml`.
+
+**Verified**: `npm run check`, `claude plugin validate ./plugin` and `claude plugin validate .`. In headless Chrome against a studio on a staged copy of the sample data (a fixed finding, a passing retest, feedback items with a note): every route at 1440×900, 720×900 and 390×844, dark and light, before and after this pass; the top bar one row at 720 (66 px, was 115) with the first problem card at y 504 (was 559); the impeccable detector on the run, aborted run, finding, fixed finding, Feedback, an item and Live, dark and light, 1440 and 390, and on the help sheet, the report, Details and the lightbox: before this pass it also reported `flat-type-hierarchy` on the aborted run at 390, gone now that the run heading stays 26 px there; only `overused-font` is left (Geist, a standing choice of D38). One scripted keyboard walk: skip link, run `j` / `k` / Enter, finding `c` and `r` (clipboard contents checked), Esc back with the focus on the card and `j` going on from it, `?`, Feedback `j` / `k` with a visible ring, an item's edit and dirty guard, Checked: done and Undo, Give feedback on this screenshot (A, Move, ⌘↩, the toast holding the focus past 8 s, Esc).
+
+**Pending live verification** (developer, Claude Code 2.1.325). The headed Live window, which no agent opened. Restart `/jeyna:studio` first: the sidecar bundle changed.
+
+- The pill shows the anchor mark, not ⚓.
+- On a dark-themed app, ⌥⇧S gives a white panel with readable text and keycaps, and the Save row fits in the system font.
+- After ⌘↩ the toast takes the focus on "Copy prompt" and stays while focused; Esc gives the focus back to the app.
+- ⌥⇧R shows "0:0x / 0:20" and turns gold near the end.
+- A whole-window snap docks the panel bottom right under the hint bar, and Move steps it through the corners.
+- Screen-reader announcements on a route change, and the reload half of the dirty guard (the browser's own prompt).
+
+**Left open**
+
+- A problem has a different finding id in every run, so "this has failed three runs running" is still invisible.
+- The report is plain text, not rendered tables.
+- The Live pill is still fixed bottom right.
