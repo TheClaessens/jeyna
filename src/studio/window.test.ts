@@ -89,6 +89,63 @@ test("the whole window at device pixels, without Jeyna's pill in it (D37)", asyn
   expect(await pixelOf(saved)).toEqual(await pixelOf(await bare()));
 }, 30_000);
 
+// Every piece of text in Jeyna's closed shadow root, with its contrast against the background it sits on (alpha
+// composited up the tree). CDP's pierce reaches a closed root; the page's own scripts cannot.
+async function contrasts() {
+  const cdp = await page.context().newCDPSession(page);
+  const { root: doc } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+  type N = { nodeName: string; backendNodeId: number; children?: N[]; shadowRoots?: N[] };
+  const find = (n: N): N | undefined => (n.nodeName === "JEYNA-CAPTURE" ? n : [...(n.children ?? []), ...(n.shadowRoots ?? [])].map(find).find(Boolean));
+  const { object } = await cdp.send("DOM.resolveNode", { backendNodeId: find(doc as N)!.shadowRoots![0].backendNodeId });
+  const { result } = await cdp.send("Runtime.callFunctionOn", {
+    objectId: object.objectId!,
+    returnByValue: true,
+    functionDeclaration: `function () {
+      const rgba = (s) => { const m = s.match(/[\\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] ?? 1]; };
+      const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3])).concat(1);
+      const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const out = [];
+      for (const el of this.querySelectorAll("*")) {
+        const text = el.tagName === "TEXTAREA" ? el.value : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+        const box = el.getBoundingClientRect();
+        if (!text || box.width <= 1 || box.height <= 1 || el.closest(":disabled") || getComputedStyle(el).visibility === "hidden") continue;
+        const layers = [];
+        let bg = null;
+        for (let e = el; e; e = e.parentElement) {
+          const c = rgba(getComputedStyle(e).backgroundColor);
+          if (c[3] > 0) layers.push(c);
+          if (c[3] === 1) { bg = layers.reduceRight((acc, l) => (acc ? over(l, acc) : l), null); break; }
+        }
+        const fg = rgba(getComputedStyle(el).color);
+        const ratio = bg ? (Math.max(lum(fg), lum(bg)) + 0.05) / (Math.min(lum(fg), lum(bg)) + 0.05) : 0;
+        out.push({ text: text.slice(0, 40), ratio: Math.round(ratio * 100) / 100 });
+      }
+      return out;
+    }`,
+  });
+  await cdp.detach();
+  return result.value as { text: string; ratio: number }[];
+}
+
+test("over an app that declares a dark colour scheme, every piece of the overlay's text reads at 4.5:1 or more (D42)", async () => {
+  await page.goto(app.url);
+  await page.waitForFunction(() => !!document.querySelector("jeyna-capture"));
+  await page.evaluate(() => {
+    document.head.append(Object.assign(document.createElement("meta"), { name: "color-scheme", content: "dark" }));
+    document.documentElement.style.cssText = "color-scheme: dark; background: #111; color: #eee";
+  });
+  await page.keyboard.press("Alt+Shift+KeyS");
+  await overlayUp();
+  await page.keyboard.press("a");
+  await page.keyboard.type("The heading is too low");
+  const seen = await contrasts();
+  expect(seen.map((s) => s.text)).toEqual(expect.arrayContaining(["The heading is too low", "A", "Esc", "Save", "What should change?"]));
+  expect(seen.filter((s) => s.ratio < 4.5)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => live.state().capturing).toBe(false);
+}, 30_000);
+
 test("⌥⇧R records an area while the app is used, across a navigation; ⌥⇧R stops; the review saves every frame (D37)", async () => {
   await page.goto(app.url);
   await page.waitForFunction(() => !!document.querySelector("jeyna-capture"));
@@ -143,9 +200,9 @@ test("reviewing a whole-window recording keeps the text panel in view (D37)", as
   await page.keyboard.press("Alt+Shift+KeyR");
   await overlayUp();
   // Nothing fits beside a region that fills the window, so the panel docks in a corner, whole: 200 CSS px up from the
-  // bottom left is inside it, white, not the shaded frame. Placed with the size it had before its dialog opened (none),
-  // it sat just under the region and ran off the bottom.
-  expect(await pixel(await page.screenshot({ type: "png" }), 40, (600 - 200) * 2)).toEqual([255, 255, 255, 255]);
+  // bottom right (the corner a tie goes to, D42) is inside it, white, not the shaded frame. Placed with the size it had
+  // before its dialog opened (none), it sat just under the region and ran off the bottom.
+  expect(await pixel(await page.screenshot({ type: "png" }), (800 - 20) * 2, (600 - 200) * 2)).toEqual([255, 255, 255, 255]);
   await page.keyboard.press("Escape"); // nothing written: the recording is let go
   await expect.poll(() => live.state().capturing).toBe(false);
 }, 60_000);

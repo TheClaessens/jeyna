@@ -4,6 +4,7 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { Rect } from "../overlay/geometry.js";
+import { useLinger } from "../overlay/linger.js";
 import { cropPng, Overlay } from "../overlay/Overlay.js";
 import type { WindowState } from "../window.js";
 import { evidenceUrl } from "./run.js";
@@ -12,28 +13,33 @@ import { CopyButton } from "./ui.js";
 export const captureUrl = (file: string) => `/feedback-files/${encodeURIComponent(file)}`;
 export const prompt = (id?: string) => (id ? `/jeyna:feedback ${id}` : "/jeyna:feedback");
 
-// The studio's own page is the only origin the sidecar accepts writes from; fetch sends Origin itself.
-export async function feedbackApi(method: "POST" | "PATCH" | "DELETE", id: string | undefined, data?: unknown) {
-  const res = await fetch(id ? `/api/feedback/${encodeURIComponent(id)}` : "/api/feedback", {
-    method,
-    headers: { "content-type": "application/json" },
-    body: data === undefined ? undefined : JSON.stringify(data),
-  });
-  const out = await res.json();
-  if (!res.ok) throw new Error(out.error ?? res.statusText);
+// A write to the sidecar. The studio's own page is the only origin it accepts writes from; fetch sends Origin itself.
+// Its errors say what happened and what to do (D42): the browser's own fetch message ("Failed to fetch") never shows.
+// The overlay keeps the developer's text when a save throws.
+async function write(url: string, method: string, data?: unknown) {
+  let res: Response;
+  try {
+    res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: data === undefined ? undefined : JSON.stringify(data) });
+  } catch {
+    throw new Error("I could not reach the studio sidecar. Run /jeyna:studio again, then retry.");
+  }
+  const out = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(out?.error ?? `The studio sidecar answered ${res.status} ${res.statusText}, so nothing changed. Try again.`);
   return out;
 }
 
+export const feedbackApi = (method: "POST" | "PATCH" | "DELETE", id: string | undefined, data?: unknown) =>
+  write(id ? `/api/feedback/${encodeURIComponent(id)}` : "/api/feedback", method, data);
+
 // The Live window, through the sidecar: open, close, stop a recording, finish or let go of a draft.
-export async function windowApi(body: { action: string; text?: string; pngs?: string[] }): Promise<{ id?: string }> {
-  const res = await fetch("/api/window", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const out = await res.json();
-  if (!res.ok) throw new Error(out.error ?? res.statusText);
-  return out;
-}
+export const windowApi = (body: { action: string; text?: string; pngs?: string[] }): Promise<{ id?: string }> => write("/api/window", "POST", body);
 
 // Room around an image for the hint bar (top) and a margin; never enlarged past 100 %.
 const fit = (w: number, h: number) => Math.max(1, w / (innerWidth - 48), h / (innerHeight - 120));
+// Shown at a third of its size or less (a desktop screenshot in a phone-wide window), a region is too coarse to drag:
+// the whole image comes selected, so the panel opens at once and a save keeps every pixel. A drag still works (D42).
+const wholeWhenSmall = (img: HTMLImageElement, ratio: number): Rect | undefined =>
+  ratio >= 3 ? { x: 0, y: 0, w: img.naturalWidth / ratio, h: img.naturalHeight / ratio } : undefined;
 const decoded = async (src: string) => {
   const i = new Image();
   i.src = src;
@@ -66,6 +72,7 @@ export function EvidenceLightbox({ run, evidence, finding, onClose, onSaved }: {
           ratio={ratio}
           title={`${evidence} · ${img.naturalWidth} × ${img.naturalHeight}${ratio > 1 ? ` · ${Math.round(100 / ratio)} %` : ""}`}
           whole="image"
+          initial={wholeWhenSmall(img, ratio)}
           onSave={save}
           onCancel={() => dialog.current?.close()}
         />
@@ -101,6 +108,7 @@ export function DraftLightbox({ draft, onClose, onSaved }: { draft: NonNullable<
           ratio={ratio}
           title={`Unsaved ${draft.capture === "snap" ? "snap" : `recording · ${draft.frames} frames`} · ${first.naturalWidth} × ${first.naturalHeight}`}
           whole={draft.capture === "snap" ? "image" : "recording"}
+          initial={wholeWhenSmall(first, ratio)}
           initialText={draft.text}
           layer={recording && <img className="jo-layer" src={imgs[i].src} alt="" style={{ left: 0, top: 0, width: first.naturalWidth / ratio, height: first.naturalHeight / ratio }} />}
           extra={
@@ -119,18 +127,17 @@ export function DraftLightbox({ draft, onClose, onSaved }: { draft: NonNullable<
   );
 }
 
-// What a save leaves behind: the id and the prompt to give Claude, for a few seconds.
+// What a save leaves behind: the id and the prompt to give Claude. Copy prompt takes the focus; the toast stays while
+// it holds the focus or the pointer, and goes 8 s after both leave (D42).
 export function SavedToast({ id, onDone }: { id: string; onDone: () => void }) {
-  useEffect(() => {
-    const t = setTimeout(onDone, 8000);
-    return () => clearTimeout(t);
-  }, [id, onDone]);
+  const box = useRef<HTMLDivElement>(null);
+  const { props, dismiss } = useLinger(box, 8000, onDone, id);
   return (
-    <div className="toast" role="status">
+    <div className="toast" role="status" ref={box} {...props}>
       <span>Saved <Link to="/feedback/$feedbackId" params={{ feedbackId: id }}>{id}</Link></span>
       <code>{prompt(id)}</code>
-      <CopyButton text={prompt(id)} label="Copy prompt" />
-      <button type="button" className="btn ghost" aria-label="Dismiss" onClick={onDone}>×</button>
+      <CopyButton text={prompt(id)} label="Copy prompt" ariaLabel={`Copy prompt for ${id}`} />
+      <button type="button" className="btn ghost" aria-label="Dismiss" onClick={dismiss}>×</button>
     </div>
   );
 }

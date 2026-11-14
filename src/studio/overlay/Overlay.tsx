@@ -1,9 +1,9 @@
 // The capture overlay (D37): select a region of an image at full size, in place, and write what should change. One
 // component for the studio's evidence lightbox and the app window's frozen frame. It works in display px over the image
 // and hands the host the selection in the image's own pixels; the host crops and saves, and brings overlay.css.
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { FRAME_MS, MAX_FRAMES } from "../../recording.js";
-import { fromPoints, type Handle, MIN, move, placePanel, type Rect, resize, type Size, toImage } from "./geometry.js";
+import { CORNERS, type Corner, fromPoints, type Handle, MIN, move, placePanel, type Rect, resize, type Size, toImage } from "./geometry.js";
 
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 const CLICK = 4; // display px a pointer may travel and still be a click
@@ -37,13 +37,15 @@ export function Overlay({ image, ratio, title, whole, limit, initial, initialTex
   const view = { w: image.w / ratio, h: image.h / ratio };
   const bounds = limit ?? { x: 0, y: 0, ...view };
   const root = useRef<HTMLDivElement>(null);
+  const hint = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLFormElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const startButton = useRef<HTMLButtonElement>(null);
   const [sel, setSel] = useState<Rect | null>(initial ?? null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [place, setPlace] = useState<{ x: number; y: number; docked: boolean } | null>(null);
+  const [place, setPlace] = useState<ReturnType<typeof placePanel> | null>(null);
+  const [corner, setCorner] = useState<Corner>(); // where the developer moved a docked panel with Move
   const [panelSize, setPanelSize] = useState<Size | null>(null);
   const [panelAt, setPanelAt] = useState<{ x: number; y: number } | null>(null); // where the developer dragged a docked panel
   const [grip, setGrip] = useState<{ x: number; y: number } | null>(null);
@@ -52,6 +54,7 @@ export function Overlay({ image, ratio, title, whole, limit, initial, initialTex
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const crop = sel && toImage(sel, ratio, image);
+  const noteId = useId();
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 
   useEffect(() => root.current?.focus(), []);
@@ -76,8 +79,9 @@ export function Overlay({ image, ratio, title, whole, limit, initial, initialTex
   useLayoutEffect(() => {
     if (!sel || drag || !panelSize) return;
     const s = stage.current!.getBoundingClientRect();
-    setPlace(placePanel({ x: s.left + sel.x, y: s.top + sel.y, w: sel.w, h: sel.h }, panelSize, { w: innerWidth, h: innerHeight }));
-  }, [sel, drag, panelSize]);
+    const top = hint.current!.getBoundingClientRect().bottom + 12; // a docked panel never covers the hint bar's Cancel
+    setPlace(placePanel({ x: s.left + sel.x, y: s.top + sel.y, w: sel.w, h: sel.h }, panelSize, { w: innerWidth, h: innerHeight }, { top, corner }));
+  }, [sel, drag, panelSize, corner]);
   // The textarea takes focus when the panel first shows; dragging the selection afterwards never takes it away.
   const shown = !!place;
   useEffect(() => {
@@ -168,18 +172,20 @@ export function Overlay({ image, ratio, title, whole, limit, initial, initialTex
   };
 
   const gripDown = (e: PointerEvent<HTMLElement>) => {
-    if (!place?.docked) return;
+    if (!place?.docked || (e.target as HTMLElement).closest("button")) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const at = panelAt ?? place;
     setGrip({ x: e.clientX - at.x, y: e.clientY - at.y });
   };
   const gripMove = (e: PointerEvent) => grip && setPanelAt({ x: e.clientX - grip.x, y: e.clientY - grip.y });
+  // Move: the docked panel to the next corner, so a keyboard can uncover what it sits on (D42).
+  const nextCorner = () => (setPanelAt(null), setCorner(CORNERS[(CORNERS.indexOf(place?.corner ?? "se") + 1) % CORNERS.length]));
 
   const pos = panelAt ?? place;
   const size = crop ? `${crop.w} × ${crop.h} px` : "";
   return (
     <div className="jo" ref={root} tabIndex={-1} onKeyDown={key}>
-      <div className="jo-hint" role="toolbar" aria-label={title}>
+      <div className="jo-hint" ref={hint} role="toolbar" aria-label={title}>
         <span className="jo-title">{title}</span>
         <span>Drag to select · click or <kbd>A</kbd> for the whole {whole} · <kbd>Esc</kbd> to cancel</span>
         <button type="button" onClick={cancel}>Cancel</button>
@@ -220,6 +226,7 @@ export function Overlay({ image, ratio, title, whole, limit, initial, initialTex
           <header onPointerDown={gripDown} onPointerMove={gripMove} onPointerUp={() => setGrip(null)}>
             <h2>{onStart ? "Record this area" : "New feedback"}</h2>
             <span className="jo-muted">{size}</span>
+            {place?.docked && <button type="button" onClick={nextCorner} title="Move this panel to the next corner">Move</button>}
           </header>
           {extra}
           {onStart ? (
@@ -236,8 +243,9 @@ export function Overlay({ image, ratio, title, whole, limit, initial, initialTex
             <>
               <label>
                 <span>What should change?</span>
-                <textarea ref={textarea} value={text} rows={4} placeholder="First line is the title in the list." onChange={(e) => (setText(e.target.value), onText?.(e.target.value), setConfirming(false))} />
+                <textarea ref={textarea} value={text} rows={4} aria-describedby={noteId} onChange={(e) => (setText(e.target.value), onText?.(e.target.value), setConfirming(false))} />
               </label>
+              <p className="jo-note" id={noteId}>The first line is its title in the Feedback list.</p>
               {confirming && <p className="jo-warn" role="alert">Discard this feedback? Esc or Cancel again to discard; keep typing to keep it.</p>}
               {error && <p className="jo-error" role="alert">{error}</p>}
               <div className="jo-row">

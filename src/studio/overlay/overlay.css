@@ -1,53 +1,71 @@
 /* The capture overlay (D37). Literal values, not the studio's tokens: the same rules style it inside the app window,
-   where the studio's stylesheet does not reach. Fixed to the viewport; the stage is the image at display size. */
+   where the studio's stylesheet does not reach. They are the studio's Day watch values (D38), so it reads as the same
+   product, and it is self-contained (D42): its own colour scheme, a background on every control and its own kbd, so
+   neither the studio's dark theme nor an app's `color-scheme: dark` reaches its text. Geist where the page has it (the
+   studio loads it), the system face in an app. Fixed to the viewport; the stage is the image at display size. */
 .jo {
-  --tide: #1F5FA8; --navy: #0E1F38; --muted: #566B82; --hair: rgba(14, 31, 56, .24); --fail: #B23A28; --warn: #7F5700;
-  --shade: rgba(14, 31, 56, .45);
+  --frost: #1F6FB2; --frost-hover: #195D96; --text: #0A1422; --meta: #5D6F86; --line: rgba(10, 20, 34, .18); --clay: #BC4E2A; --gold: #93680A;
+  --shade: rgba(10, 20, 34, .45); --lift: 0 12px 32px rgba(10, 20, 34, .22);
+  color-scheme: light;
   position: fixed; inset: 0; display: grid; place-items: center; outline: none;
-  font: 14px/1.5 'Public Sans', 'Segoe UI', system-ui, sans-serif; color: var(--navy);
+  font: 14px/1.5 'Geist', system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased;
 }
-.jo kbd { font: 12px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(--hair); border-radius: 4px; }
-.jo button { font: inherit; color: var(--navy); background: #fff; border: 1px solid var(--hair); border-radius: 6px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
-.jo button.primary { background: var(--tide); border-color: var(--tide); color: #fff; }
-.jo button.primary kbd { border-color: rgba(255, 255, 255, .5); }
+.jo ::selection { background: rgba(31, 111, 178, .22); }
+.jo kbd { font: 500 12px/1.4 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; padding: 0 5px; color: inherit; background: none; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; }
+.jo button { font: 500 14px 'Geist', system-ui, sans-serif; color: var(--text); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+.jo button:hover { background: #F5F7FA; }
+.jo button.primary { background: var(--frost); border-color: var(--frost); color: #fff; font-weight: 600; }
+.jo button.primary:hover { background: var(--frost-hover); }
+.jo button.primary kbd { border-color: rgba(255, 255, 255, .55); }
 .jo button:disabled { opacity: .5; cursor: default; }
-.jo :focus-visible { outline: 2px solid var(--tide); outline-offset: 2px; }
+.jo button.primary:disabled:hover { background: var(--frost); }
+.jo :focus-visible { outline: 2px solid var(--frost); outline-offset: 2px; }
 
-.jo-hint { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 12px;
-  max-width: calc(100vw - 24px); padding: 6px 6px 6px 14px; background: #fff; border: 1px solid var(--hair); border-radius: 8px; font-size: 13px; white-space: nowrap; }
-.jo-hint > span { overflow: hidden; text-overflow: ellipsis; }
-.jo-title { font: 12px ui-monospace, monospace; color: var(--muted); }
+/* Centred, as wide as its words, and wrapping rather than cutting a key off when the window is narrow (D42). */
+.jo-hint { position: fixed; top: 12px; left: 12px; right: 12px; width: fit-content; margin: 0 auto; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
+  box-sizing: border-box; padding: 6px 6px 6px 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--lift); font-size: 13px; }
+.jo-hint > span:not(.jo-title) { flex: 1 1 14em; }
+.jo-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: var(--meta); }
 
 /* overflow: hidden keeps the selection's shade on the image. */
 .jo-stage { position: relative; overflow: hidden; cursor: crosshair; touch-action: none; user-select: none; line-height: 0; }
 .jo-stage img { display: block; pointer-events: none; }
 .jo-stage.empty::after { content: ""; position: absolute; inset: 0; background: var(--shade); }
-.jo-sel { position: absolute; cursor: move; outline: none; box-shadow: 0 0 0 1px #fff inset, 0 0 0 9999px var(--shade); border: 2px solid var(--tide); }
+.jo-sel { position: absolute; cursor: move; outline: none; box-shadow: 0 0 0 1px #fff inset, 0 0 0 9999px var(--shade); border: 2px solid var(--frost); }
 .jo-sel:focus-visible { border-style: dashed; }
-.jo-h { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -6px; background: #fff; border: 2px solid var(--tide); border-radius: 2px; }
+.jo-h { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -6px; background: #fff; border: 2px solid var(--frost); border-radius: 2px; }
 .jo-h.nw { left: 0; top: 0; cursor: nwse-resize; } .jo-h.n { left: 50%; top: 0; cursor: ns-resize; } .jo-h.ne { left: 100%; top: 0; cursor: nesw-resize; }
 .jo-h.e { left: 100%; top: 50%; cursor: ew-resize; } .jo-h.se { left: 100%; top: 100%; cursor: nwse-resize; } .jo-h.s { left: 50%; top: 100%; cursor: ns-resize; }
 .jo-h.sw { left: 0; top: 100%; cursor: nesw-resize; } .jo-h.w { left: 0; top: 50%; cursor: ew-resize; }
-.jo-size { position: absolute; left: -2px; bottom: calc(100% + 4px); padding: 2px 6px; background: var(--tide); color: #fff; border-radius: 4px; font: 12px/1.4 ui-monospace, monospace; white-space: nowrap; }
+.jo-size { position: absolute; left: -2px; bottom: calc(100% + 4px); padding: 2px 6px; background: var(--frost); color: #fff; border-radius: 6px; font: 12px/1.4 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: nowrap; }
 .jo-size.inside { bottom: auto; top: 4px; left: 4px; }
 
-.jo-panel { position: fixed; z-index: 3; width: 320px; max-height: calc(100vh - 24px); overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: #fff;
-  border: 1px solid var(--hair); border-radius: 10px; }
-.jo-panel.docked { outline: 1px solid var(--tide); }
+.jo-panel { position: fixed; z-index: 3; width: min(340px, calc(100vw - 24px)); box-sizing: border-box; max-height: calc(100vh - 24px); overflow: auto; display: flex; flex-direction: column; gap: 10px;
+  padding: 16px; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--lift); }
+.jo-panel.docked { outline: 1px solid var(--frost); }
 .jo-panel.docked header { cursor: grab; }
-.jo-panel header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.jo-panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.jo-panel header { display: flex; align-items: center; gap: 8px; }
+.jo-panel h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.jo-panel header .jo-muted { margin-left: auto; }
+.jo-panel header button { padding: 1px 8px; font-size: 13px; }
 .jo-panel label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 13px; }
-.jo-panel textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--hair); border-radius: 6px; font: 400 14px/1.45 inherit; font-family: inherit; color: var(--navy); resize: vertical; }
-.jo-muted { color: var(--muted); font: 12px ui-monospace, monospace; }
-.jo-row { display: flex; align-items: center; gap: 8px; }
+.jo-panel textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; background: #fff; color: var(--text); caret-color: var(--frost); border: 1px solid var(--line); border-radius: 10px;
+  font: 400 14px/1.45 'Geist', system-ui, sans-serif; resize: vertical; }
+.jo-muted { color: var(--meta); font: 12px 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+/* A row too wide for the panel (Start recording) wraps, and its primary button stays at the right. */
+.jo-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.jo-row .primary { margin-left: auto; }
 .jo-grow { flex: 1; }
-.jo-warn, .jo-error { margin: 0; font-size: 13px; }
-.jo-warn { color: var(--warn); }
-.jo-error { color: var(--fail); }
+.jo-warn, .jo-error, .jo-note { margin: 0; font-size: 13px; }
+.jo-warn { color: var(--gold); }
+.jo-error { color: var(--clay); }
+.jo-note { color: var(--meta); }
+.jo-panel label + .jo-note { margin-top: -4px; }
 .jo-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.jo-note { margin: 0; font-size: 13px; color: var(--muted); }
 .jo-layer { position: absolute; display: block; pointer-events: none; }
-.jo-scrub { display: flex; align-items: center; gap: 8px; font: 12px ui-monospace, monospace; color: var(--muted); }
-.jo-scrub input { flex: 1; min-width: 0; accent-color: var(--tide); }
+.jo-scrub { display: flex; align-items: center; gap: 8px; font: 12px 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: var(--meta); }
+.jo-scrub input { flex: 1; min-width: 0; accent-color: var(--frost); background: none; }
 .jo-scrub button { padding: 2px 10px; }
+
+/* A phone-wide window: the title (file, size, zoom) wraps too, so the zoom stays readable. */
+@media (max-width: 600px) { .jo-title { white-space: normal; overflow-wrap: anywhere; } }

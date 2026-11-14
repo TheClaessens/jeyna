@@ -5,8 +5,9 @@
 // The sidecar holds a recording, so after a navigation the new document picks it up where it is.
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { MAX_FRAMES } from "../../recording.js";
+import { FRAME_MS, MAX_FRAMES } from "../../recording.js";
 import { placeHud, type Rect, toImage } from "./geometry.js";
+import { useLinger } from "./linger.js";
 import { cropPng, Overlay } from "./Overlay.js";
 import overlayCss from "./overlay.css";
 import windowCss from "./window.css";
@@ -18,7 +19,7 @@ type Hello = { snap: (Shot & { text: string }) | null; recording: { region: Rect
 type Mode =
   | { kind: "snap"; shot: Shot; text?: string }
   | { kind: "region"; shot: Shot; last: Rect | null }
-  | { kind: "recording"; region: Rect; hud: { x: number; y: number }; frames: number; since: number }
+  | { kind: "recording"; region: Rect; hud: { x: number; y: number }; frames: number }
   | { kind: "review"; review: Review; text?: string };
 type Toast = { id: string } | { error: string };
 
@@ -76,7 +77,7 @@ function Capture() {
   const [mode, setMode] = useState<Mode | null>(() => {
     const r = hello?.recording;
     if (hello?.snap) return { kind: "snap", shot: hello.snap, text: hello.snap.text };
-    return r && !r.reviewing ? { kind: "recording", region: r.region, hud: hudFor(r.region), frames: r.frames, since: Date.now() - r.elapsed } : null;
+    return r && !r.reviewing ? { kind: "recording", region: r.region, hud: hudFor(r.region), frames: r.frames } : null;
   });
   const [busy, setBusy] = useState(!!hello?.recording?.reviewing); // busy: between two modes, Jeyna's UI stays hidden
   const [small, setSmall] = useState(false);
@@ -135,9 +136,9 @@ function Capture() {
     if (!toast) return;
     show(toastEl.current);
     setCopied(false);
-    const t = setTimeout(() => setToast(null), "id" in toast ? 8000 : 6000);
-    return () => clearTimeout(t);
   }, [toast]);
+  // After this effect shows it: a saved toast's Copy prompt takes the focus, and the toast stays while it is held (D42).
+  const linger = useLinger(toastEl, toast && "id" in toast ? 8000 : 6000, () => setToast(null), toast, !!toast && "id" in toast);
 
   const saved = (id: string) => (setMode(null), setToast({ id }));
   const cancel = () => (call({ type: "cancel" }).catch(() => {}), setMode(null));
@@ -155,7 +156,7 @@ function Capture() {
     await frames(2);
     try {
       await call({ type: "record", region });
-      setMode({ kind: "recording", region, hud: { x, y }, frames: 0, since: Date.now() });
+      setMode({ kind: "recording", region, hud: { x, y }, frames: 0 });
     } catch (e) {
       fail(e);
     } finally {
@@ -167,7 +168,7 @@ function Capture() {
   return (
     <>
       <div ref={pill} popover="manual" className={`jw-pill ${small ? "small" : ""}`} role="toolbar" aria-label="Jeyna feedback">
-        <button type="button" className="jw-mark" aria-label={small ? "Show Jeyna's feedback tools" : "Fold Jeyna's feedback tools"} aria-expanded={!small} onClick={() => setSmall(!small)}>⚓</button>
+        <button type="button" className="jw-mark" aria-label={small ? "Show Jeyna's feedback tools" : "Fold Jeyna's feedback tools"} aria-expanded={!small} onClick={() => setSmall(!small)}><Mark /></button>
         {!small && (
           <>
             <button type="button" onClick={() => void freeze("snap")} title={`Snap (${keys("S")})`} aria-keyshortcuts="Alt+Shift+S">Snap</button>
@@ -206,20 +207,30 @@ function Capture() {
       {mode?.kind === "recording" && <Recording mode={mode} onStop={() => void call({ type: "stop" }).catch(fail)} />}
       {mode?.kind === "review" && <ReviewOverlay review={mode.review} text={mode.text} onSaved={saved} onCancel={cancel} />}
       {toast && (
-        <div ref={toastEl} popover="manual" className="jw-toast" role={"id" in toast ? "status" : "alert"}>
+        <div ref={toastEl} popover="manual" className="jw-toast" role={"id" in toast ? "status" : "alert"} {...linger.props}>
           {"id" in toast ? (
             <>
               <span>Saved {toast.id}</span>
               <code>{prompt}</code>
-              <button type="button" onClick={() => navigator.clipboard?.writeText(prompt).then(() => setCopied(true))}>{copied ? "Copied" : "Copy prompt"}</button>
+              <button type="button" aria-label={`Copy prompt for ${toast.id}`} onClick={() => navigator.clipboard?.writeText(prompt).then(() => setCopied(true))}>{copied ? "Copied" : "Copy prompt"}</button>
             </>
           ) : (
             <span className="jw-error">{toast.error}</span>
           )}
-          <button type="button" aria-label="Dismiss" onClick={() => setToast(null)}>×</button>
+          <button type="button" aria-label="Dismiss" onClick={linger.dismiss}>×</button>
         </div>
       )}
     </>
+  );
+}
+
+// Jeyna's anchor, the studio's mark (docs/design/jeyna-anchor.svg), drawn in the pill's frost.
+function Mark() {
+  return (
+    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="32" cy="10.5" r="6.5" />
+      <path d="M19 23H45M32 17V53M11 35C12.5 46.5 21 53 32 53C43 53 51.5 46.5 53 35M11 35C6.5 33.5 4 29.5 5 25.5M11 35C14 32 15.5 28.5 15 25M53 35C57.5 33.5 60 29.5 59 25.5M53 35C50 32 48.5 28.5 49 25" />
+    </svg>
   );
 }
 
@@ -244,12 +255,9 @@ function Frozen({ children }: { children: ReactNode }) {
 function Recording({ mode, onStop }: { mode: Extract<Mode, { kind: "recording" }>; onStop: () => void }) {
   const ring = useRef<HTMLDivElement>(null);
   const hud = useRef<HTMLDivElement>(null);
-  const [now, setNow] = useState(Date.now());
   useEffect(() => {
     show(ring.current);
     show(hud.current);
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
   }, []);
   const { region: r } = mode;
   const left = MAX_FRAMES - mode.frames;
@@ -258,7 +266,8 @@ function Recording({ mode, onStop }: { mode: Extract<Mode, { kind: "recording" }
       <div ref={ring} popover="manual" className="jw-ring" aria-hidden="true" style={{ left: r.x - 3, top: r.y - 3, width: r.w + 6, height: r.h + 6 }} />
       <div ref={hud} popover="manual" className={`jw-hud ${left <= 5 ? "low" : ""}`} role="status" style={{ left: mode.hud.x, top: mode.hud.y }}>
         <span className="jw-dot" aria-hidden="true" />
-        <span>{clock(now - mode.since)} · {left <= 5 ? `${left} left` : `${mode.frames} / ${MAX_FRAMES}`}</span>
+        {/* One unit with the Live page's "up to 20 s": the time recorded, a frame every FRAME_MS (D42). */}
+        <span>{clock(mode.frames * FRAME_MS)} / {clock(MAX_FRAMES * FRAME_MS)}</span>
         <button type="button" onClick={onStop} aria-keyshortcuts="Alt+Shift+R">Stop {keys("R")}</button>
       </div>
     </>

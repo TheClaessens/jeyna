@@ -43,26 +43,32 @@ export function resize(r: Rect, handle: Handle, dx: number, dy: number, limit: R
 const GAP = 12; // between the selection and the panel
 const MARGIN = 12; // between the panel and the view's edge
 
+export type Corner = "se" | "sw" | "ne" | "nw";
+export const CORNERS: Corner[] = ["se", "sw", "nw", "ne"]; // ties go to the first; the panel's Move steps through them
+
 // Where the text panel goes: right of the selection, else below, left, above, aligned to the selection's top or left
 // edge and slid to fit. When none fits (the selection fills the view) it docks, over the selection, in the view's corner
-// farthest from the selection's centre; `docked` tells the UI to give it a drag grip.
-export function placePanel(sel: Rect, panel: Size, view: Size): { x: number; y: number; docked: boolean } {
-  const slide = (v: number, size: number, room: number) => clamp(v, MARGIN, room - MARGIN - size);
+// farthest from the selection's centre (bottom right on a tie), or in `corner` when the developer moved it there. It never
+// goes above `top`, the hint bar's bottom (D42). `docked` tells the UI to offer a grip and Move.
+export function placePanel(sel: Rect, panel: Size, view: Size, o: { top?: number; corner?: Corner } = {}): { x: number; y: number; docked: boolean; corner?: Corner } {
+  const top = o.top ?? MARGIN;
+  const slideX = (v: number) => clamp(v, MARGIN, view.w - MARGIN - panel.w);
+  const slideY = (v: number) => clamp(v, top, view.h - MARGIN - panel.h);
   const right = sel.x + sel.w + GAP;
-  if (right + panel.w <= view.w - MARGIN) return { x: right, y: slide(sel.y, panel.h, view.h), docked: false };
+  if (right + panel.w <= view.w - MARGIN) return { x: right, y: slideY(sel.y), docked: false };
   const below = sel.y + sel.h + GAP;
-  if (below + panel.h <= view.h - MARGIN) return { x: slide(sel.x, panel.w, view.w), y: below, docked: false };
+  if (below + panel.h <= view.h - MARGIN) return { x: slideX(sel.x), y: below, docked: false };
   const left = sel.x - GAP - panel.w;
-  if (left >= MARGIN) return { x: left, y: slide(sel.y, panel.h, view.h), docked: false };
+  if (left >= MARGIN) return { x: left, y: slideY(sel.y), docked: false };
   const above = sel.y - GAP - panel.h;
-  if (above >= MARGIN) return { x: slide(sel.x, panel.w, view.w), y: above, docked: false };
+  if (above >= top) return { x: slideX(sel.x), y: above, docked: false };
 
   const cx = sel.x + sel.w / 2;
   const cy = sel.y + sel.h / 2;
-  const corners = [MARGIN, view.w - MARGIN - panel.w].flatMap((x) => [MARGIN, view.h - MARGIN - panel.h].map((y) => ({ x, y })));
-  const far = (p: { x: number; y: number }) => (p.x + panel.w / 2 - cx) ** 2 + (p.y + panel.h / 2 - cy) ** 2;
-  const best = corners.reduce((a, b) => (far(b) > far(a) ? b : a));
-  return { ...best, docked: true };
+  const at = (c: Corner) => ({ x: c[1] === "w" ? MARGIN : view.w - MARGIN - panel.w, y: c[0] === "n" ? top : view.h - MARGIN - panel.h });
+  const far = (c: Corner) => (at(c).x + panel.w / 2 - cx) ** 2 + (at(c).y + panel.h / 2 - cy) ** 2;
+  const corner = o.corner ?? CORNERS.reduce((a, b) => (far(b) > far(a) ? b : a));
+  return { ...at(corner), docked: true, corner };
 }
 
 // Where the recording timer goes: outside the region on the same sides as the panel, so it is never in a frame. When the

@@ -19,7 +19,33 @@ test("the panel goes right of the selection, else below, left, above, slid to fi
   expect(placePanel({ x: 400, y: 20, w: 580, h: 760 }, panel, view)).toEqual({ x: 68, y: 20, docked: false }); // left
   expect(placePanel({ x: 20, y: 500, w: 950, h: 280 }, panel, view)).toEqual({ x: 20, y: 288, docked: false }); // above
   // Centre (450, 350): the bottom-right corner's panel is the farthest from it.
-  expect(placePanel({ x: 0, y: 0, w: 900, h: 700 }, panel, view)).toEqual({ x: 668, y: 588, docked: true });
+  expect(placePanel({ x: 0, y: 0, w: 900, h: 700 }, panel, view)).toEqual({ x: 668, y: 588, docked: true, corner: "se" });
+});
+
+test("docked over a whole selection, the panel takes the bottom right; top corners start under the hint bar; a corner can be asked for (D42)", () => {
+  const panel = { w: 320, h: 200 };
+  const view = { w: 1000, h: 800 };
+  const whole = { x: 0, y: 0, w: 1000, h: 800 }; // centre (500, 400): every corner is as far
+  expect(placePanel(whole, panel, view)).toEqual({ x: 668, y: 588, docked: true, corner: "se" });
+  // The studio's lightbox at 1440 × 900: the image fitted at 87 % under the hint bar, centre (719.5, 473.5). From y 12 the
+  // top right was the farthest and covered the image's top and the hint bar's Cancel; from under the bar (70), the bottom
+  // right is.
+  const fitted = { x: 93, y: 82, w: 1253, h: 783 };
+  const tall = { w: 320, h: 260 };
+  const lightbox = { w: 1440, h: 900 };
+  expect(placePanel(fitted, tall, lightbox)).toEqual({ x: 1108, y: 12, docked: true, corner: "ne" });
+  expect(placePanel(fitted, tall, lightbox, { top: 70 })).toEqual({ x: 1108, y: 628, docked: true, corner: "se" });
+  // A selection that covers the bottom: the top left is the farthest; it starts under the hint bar.
+  expect(placePanel({ x: 200, y: 150, w: 800, h: 650 }, panel, view, { top: 70 })).toEqual({ x: 12, y: 70, docked: true, corner: "nw" });
+  // Moved by the developer: any corner, as asked.
+  expect(placePanel(whole, panel, view, { top: 70, corner: "sw" })).toEqual({ x: 12, y: 588, docked: true, corner: "sw" });
+  expect(placePanel(whole, panel, view, { top: 70, corner: "ne" })).toEqual({ x: 668, y: 70, docked: true, corner: "ne" });
+  // Beside or above a selection, the panel stays under the hint bar too: slid down to it, or docked when above lacks room.
+  expect(placePanel({ x: 100, y: 20, w: 200, h: 100 }, panel, view, { top: 70 })).toEqual({ x: 312, y: 70, docked: false });
+  expect(placePanel({ x: 20, y: 250, w: 950, h: 530 }, panel, view)).toEqual({ x: 20, y: 38, docked: false });
+  expect(placePanel({ x: 20, y: 250, w: 950, h: 530 }, panel, view, { top: 70 })).toMatchObject({ docked: true });
+  // A corner asked for does not move a panel that fits beside the selection.
+  expect(placePanel({ x: 100, y: 100, w: 200, h: 100 }, panel, view, { corner: "sw" })).toEqual({ x: 312, y: 100, docked: false });
 });
 
 test("a drag makes a selection from its two corners, a move and a resize keep it inside the view and at least 8 px", () => {

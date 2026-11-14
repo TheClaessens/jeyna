@@ -3,6 +3,7 @@
 // the keys that work in the window, and what was captured since it opened.
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { FRAME_MS, MAX_FRAMES } from "../../recording.js";
 import * as m from "../model.js";
 import type { StudioIndex } from "../types.js";
 import { captureUrl, DraftLightbox, SavedToast, windowApi } from "./capture.js";
@@ -20,13 +21,19 @@ export function LiveScreen({ index }: { index: StudioIndex }) {
   const [finishing, setFinishing] = useState(false);
   const [saved, setSaved] = useState<string>();
 
-  // Does anything answer at app.url? An opaque response is enough; only a network error means it is down.
-  const probe = () => {
+  // Does anything answer at app.url? An opaque response is enough; only a network error means it is down. Asked again,
+  // quietly, whenever this tab gets the focus back: the developer likely just started the app (D42).
+  const probe = (quiet = false) => {
     if (!app) return;
-    setUp(null);
+    if (!quiet) setUp(null);
     fetch(app.url, { mode: "no-cors", cache: "no-store" }).then(() => setUp(true), () => setUp(false));
   };
-  useEffect(probe, [app?.url]);
+  useEffect(() => {
+    probe();
+    const again = () => probe(true);
+    addEventListener("focus", again);
+    return () => removeEventListener("focus", again);
+  }, [app?.url]);
 
   const act = (action: "open" | "close" | "stop" | "discard-draft") => async () => {
     setBusy(true);
@@ -41,6 +48,7 @@ export function LiveScreen({ index }: { index: StudioIndex }) {
   };
 
   if (!app) return <Vacant title="No app to open">No app.url: .jeyna/jeyna.config.yaml is missing or does not parse.</Vacant>;
+  const from = <><span className="mono">app.url</span> in <span className="mono">.jeyna/jeyna.config.yaml</span></>;
   const page = w.url ? (w.url.startsWith(app.url) ? w.url.slice(app.url.replace(/\/$/, "").length) || "/" : w.url) : null;
   const captured = w.openedAt ? index.feedback.filter((i) => i.front?.source === "live" && i.front.created >= w.openedAt!).reverse() : [];
 
@@ -49,8 +57,10 @@ export function LiveScreen({ index }: { index: StudioIndex }) {
       <section className="launch">
         <Crab />
         <div className="words">
-          <h1 className="h1" style={{ fontSize: 52 }}>Take the helm.</h1>
-          <p className="lead">Open {app.name} in its own Chrome window. Snap or record right where you see something; it lands in <Link to="/feedback">Feedback</Link>.</p>
+          <h1 className="h1">Give feedback while you use your app</h1>
+          <p className="lead live-lead">
+            Live opens {app.name} in its own Chrome window. Where you see something, snap or record it and write what should change. It lands in <Link to="/feedback">Feedback</Link>.
+          </p>
           {w.draft && (
             <div className="draft">
               <span>
@@ -76,15 +86,17 @@ export function LiveScreen({ index }: { index: StudioIndex }) {
               <button type="button" className="btn" onClick={act("close")} disabled={busy}>Close</button>
             </div>
           ) : up === false ? (
-            <div className="acts">
-              <span>Nothing answers at <span className="mono">{app.url}</span>. Start your app, then try again.</span>
-              <button type="button" className="btn primary big" onClick={probe}>Try again</button>
-              <button type="button" className="btn big" onClick={act("open")} disabled={busy}>Open anyway</button>
-            </div>
+            <>
+              <p className="down">Nothing answers at <span className="mono">{app.url}</span> ({from}). Start your app, then try again.</p>
+              <div className="acts">
+                <button type="button" className="btn primary big" onClick={() => probe()}>Try again</button>
+                <button type="button" className="btn big" onClick={act("open")} disabled={busy}>Open anyway</button>
+              </div>
+            </>
           ) : (
             <div className="acts">
               <button type="button" className="btn primary big" onClick={act("open")} disabled={busy || up === null}>{busy ? "Opening…" : "Open app window"}</button>
-              <span className="mono meta">{app.url}</span>
+              <span className="meta"><span className="mono">{app.url}</span>, {from}</span>
             </div>
           )}
           {error && <p className="error" role="alert">{error}</p>}
@@ -96,14 +108,20 @@ export function LiveScreen({ index }: { index: StudioIndex }) {
       <section aria-labelledby="keys-h">
         <h2 className="h2" id="keys-h">In the app window</h2>
         <div className="keys">
-          <div className="key"><span className="cap">{caps("S").map((k) => <span key={k}>{k}</span>)}</span><b>Snap</b><small>Freeze, select, write what should change</small></div>
-          <div className="key"><span className="cap">{caps("R").map((k) => <span key={k}>{k}</span>)}</span><b>Record</b><small>A frame every half second, up to 20 s</small></div>
+          <div className="key"><span className="cap">{caps("S").map((k) => <span key={k}>{k}</span>)}</span><b>Snap</b><small>Freezes the page. Select an area and write what should change.</small></div>
           <div className="key">
-            <span className="cap">{(mac ? ["⌘", "↩"] : ["Ctrl", "↩"]).map((k) => <span key={k}>{k}</span>)}</span>
-            <b>Save</b>
-            <small>Lands in Feedback · <kbd>A</kbd> selects the whole window · <kbd>Esc</kbd> cancels</small>
+            <span className="cap">{caps("R").map((k) => <span key={k}>{k}</span>)}</span>
+            <b>Record</b>
+            <small>A frame every {FRAME_MS / 1000} s, up to {(MAX_FRAMES * FRAME_MS) / 1000} s, while you use the app. The same keys stop it.</small>
           </div>
+          <div className="key"><span className="cap">{(mac ? ["⌘", "↩"] : ["Ctrl", "↩"]).map((k) => <span key={k}>{k}</span>)}</span><b>Save</b><small>Saves it to Feedback.</small></div>
         </div>
+        <ul className="keymore">
+          <li><kbd>A</kbd> selects the whole window</li>
+          <li><kbd>Esc</kbd> cancels</li>
+          <li><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> move the selection</li>
+          <li><kbd>{mac ? "⌥" : "Alt"}</kbd> with an arrow resizes it</li>
+        </ul>
       </section>
 
       {!!captured.length && (
