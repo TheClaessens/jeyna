@@ -1,17 +1,22 @@
-// Studio · Run (Playtests): the eyebrow, the score, the summary, what changed since the run before, the problems
-// (findings with their duplicates folded in) and the cases as a contact sheet of their last screenshots.
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+// Studio · Run (Playtests), read as Jeyna's report (D42): the score beside the run's facts, her lead (what to fix
+// first and why), the run's own summary, what changed since the run before, the open problems (findings with their
+// duplicates folded in), the fixed ones, and the cases as a contact sheet of their last screenshots.
+import { Link } from "@tanstack/react-router";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as m from "../model.js";
 import type { StudioIndex, StudioRun } from "../types.js";
 import { useNow } from "./store.js";
-import { Crab, Sev, V } from "./ui.js";
+import { Check, Pips, Sev, V } from "./ui.js";
 
 export const evidenceUrl = (runId: string, file: string) => `/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(file)}`;
 export const filePath = (index: StudioIndex, run: StudioRun, path: string) => `${index.root}/.jeyna/playtests/${run.id}/${path}`;
 // A rendered section as one line of plain text (the problem card's Actual).
 export const plain = (html = "") => new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() ?? "";
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+
+// The finding the developer last left, so Esc (or the back link) lands on its card and j continues from there.
+let returnTo: { run: string; finding: string } | undefined;
+export const rememberFinding = (run: string, finding: string) => void (returnTo = { run, finding });
 
 // Validation lines grouped by file, each a link when it is a finding file. Shown only when there is something.
 export function Attention({ run }: { run: StudioRun }) {
@@ -38,46 +43,68 @@ export function Attention({ run }: { run: StudioRun }) {
   );
 }
 
-// Below 900 px the sidebar's runs list hides; this picker stands in for it.
-function Picker({ index, run }: { index: StudioIndex; run: StudioRun }) {
-  const navigate = useNavigate();
+// Below 900 px the sidebar's runs list hides; this strip of runs stands in for it, the current one scrolled into view.
+function Strip({ index, run }: { index: StudioIndex; run: StudioRun }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = ref.current;
+    const here = nav?.querySelector<HTMLElement>("[aria-current]");
+    if (nav && here) nav.scrollLeft = here.offsetLeft - nav.clientWidth / 2 + here.clientWidth / 2;
+  }, [run.id]);
   return (
-    <label className="picker">
-      <span className="sr">Run</span>
-      <select value={run.id} onChange={(e) => navigate({ to: "/runs/$runId", params: { runId: e.target.value } })}>
-        {index.runs.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.session ? `${m.day(r.session.started)} · ${m.hm(r.session.started)} · ${m.flowName(r.session)} · ${m.outcome(r.session).text}` : r.id}
-          </option>
-        ))}
-      </select>
-    </label>
+    <nav className="strip" aria-label="Runs" ref={ref}>
+      {index.runs.map((r) => {
+        const s = r.session;
+        return (
+          <Link key={r.id} to="/runs/$runId" params={{ runId: r.id }} aria-current={r.id === run.id ? "page" : undefined} title={r.id}>
+            <span className="when">{s ? `${m.day(s.started)} · ${m.hm(s.started)}` : r.id}</span>
+            <span className="flow">{s ? `${m.flowName(s)} · ${m.outcome(s).text}` : "session.json does not read"}</span>
+            <Pips session={s} />
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
-function Eyebrow({ index, run }: { index: StudioIndex; run: StudioRun }) {
+// The score beside the run's facts. The number is decoration for the eye; the h1 says it in words.
+function Head({ index, run, problems, report, onReport }: { index: StudioIndex; run: StudioRun; problems: m.Problem[]; report: boolean; onReport: () => void }) {
   const s = run.session;
   const now = useNow();
   const [open, setOpen] = useState(false);
   const broken = run.findings.filter((f) => !f.front).length;
+  const o = s && m.outcome(s);
+  const seen = problems.reduce((n, p) => n + p.members.length, 0);
+  const sub = [
+    o?.tone === "aborted" && "Aborted",
+    o?.tone === "running" && "Running",
+    problems.length ? `${m.plural(problems.length, "problem")}, seen ${m.plural(seen, "time")}` : "no problems recorded",
+  ].filter(Boolean).join(" · ");
   return (
     <>
-      <div className="eyebrow">
-        {s ? (
-          <>
-            <b>{m.flowName(s)}</b>
-            <span title={s.started}>{m.day(s.started)}, {m.hm(s.started)}</span>
-            <span>{s.status === "running" ? `running · ${m.duration(s.started, now)}` : m.duration(s.started, s.finished ?? s.started)}</span>
-            <span>{m.plural(s.testers.length, "tester")} · {s.mode}</span>
-          </>
+      <header className={`score ${o?.tone ?? ""}`}>
+        {o && <span className="big" aria-hidden="true">{o.count}<small>/{o.of}</small></span>}
+        {o ? (
+          <h1 className="what"><span className="sr">{o.count} of {o.of} </span>{o.of === 1 ? "case" : "cases"} {o.verb}<span>{sub}</span></h1>
         ) : (
-          <b>{run.sessionError ? "session.json does not read" : "no session.json"}</b>
+          <h1 className="what">{run.sessionError ? "session.json does not read" : "no session.json"}<span className="mono">{run.id}</span></h1>
         )}
-        <span className="mono">{run.id}</span>
-        <span className="grow" />
-        {run.report && <a className="btn ghost" href={`/runs/${encodeURIComponent(run.id)}/report.md`} target="_blank" rel="noreferrer">Report</a>}
-        <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>Details</button>
-      </div>
+        <div className="eyebrow">
+          {s && (
+            <>
+              <b>{m.flowName(s)}</b>
+              <span title={s.started}>{m.day(s.started)}, {m.hm(s.started)}</span>
+              <span>{s.status === "running" ? `running · ${m.duration(s.started, now)}` : m.duration(s.started, s.finished ?? s.started)}</span>
+              <span>{m.plural(s.testers.length, "tester")} · {s.mode}</span>
+              <span className="mono">{run.id}</span>
+            </>
+          )}
+        </div>
+        <div className="rtools">
+          {run.report && <button type="button" className="btn ghost" aria-expanded={report} onClick={onReport}>Report</button>}
+          <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>Details</button>
+        </div>
+      </header>
       {open && (
         <dl className="kv" style={{ margin: 0 }}>
           {s && <><dt>Build</dt><dd>{s.build}</dd></>}
@@ -96,21 +123,65 @@ function Eyebrow({ index, run }: { index: StudioIndex; run: StudioRun }) {
   );
 }
 
-function Score({ run, problems }: { run: StudioRun; problems: m.Problem[] }) {
-  const s = run.session;
-  if (!s) return null;
-  const o = m.outcome(s);
-  const seen = problems.reduce((n, p) => n + p.members.length, 0);
-  const clean = o.tone === "pass" && !problems.length;
+// Jeyna's lead, and on a retest run the way back to the finding it replayed.
+function Lead({ index, run }: { index: StudioIndex; run: StudioRun }) {
+  const text = m.lead(run, index.runs);
+  if (!text) return null;
+  const r = m.retestsIn(run)[0];
+  const target = r && index.runs.find((x) => x.id === r.of.run)?.findings.some((f) => f.id === r.of.id);
   return (
-    <div className={`score ${o.tone}`}>
-      <span className="big">{o.count}<small>/{o.of}</small></span>
-      <span className="what">
-        {o.of === 1 ? "case" : "cases"} {o.verb}
-        <span>{problems.length ? `${m.plural(problems.length, "problem")}, seen ${m.plural(seen, "time")}` : clean ? "Clean sailing." : "no problems recorded"}</span>
+    <p className={`say ${r?.result === "pass" && run.session?.status === "done" ? "fixed" : ""}`}>
+      {r?.result === "pass" && run.session?.status === "done" && <Check />}
+      <span>
+        {text}{" "}
+        {target && (
+          <Link to="/runs/$runId/findings/$findingId" params={{ runId: r.of.run, findingId: r.of.id }} className="link">
+            Open {r.of.id} in run {r.of.run}
+          </Link>
+        )}
       </span>
-      {clean && <Crab className="crab" />}
+    </p>
+  );
+}
+
+// The run's own summary, as the agent wrote it: two lines, and the rest on request.
+function Summary({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  useLayoutEffect(() => {
+    const p = ref.current;
+    if (!p) return;
+    const measure = () => setLong(open || p.scrollHeight > p.clientHeight + 1);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(p);
+    return () => ro.disconnect();
+  }, [text, open]);
+  return (
+    <div className="summary">
+      <p ref={ref} id="run-summary" className={`lead ${open ? "" : "clamp"}`}>{text}</p>
+      {long && (
+        <button type="button" className="textbtn" aria-expanded={open} aria-controls="run-summary" onClick={() => setOpen(!open)}>
+          {open ? "Show less" : "Read the whole summary"}
+        </button>
+      )}
     </div>
+  );
+}
+
+// report.md as written, inside the studio (D42). The sidecar serves it as plain text.
+function Report({ run }: { run: StudioRun }) {
+  const [text, setText] = useState<string>();
+  useEffect(() => {
+    fetch(`/runs/${encodeURIComponent(run.id)}/report.md`)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`${r.status}`))))
+      .then(setText, () => setText("report.md could not be read."));
+  }, [run.id]);
+  return (
+    <section className="report" aria-label="report.md">
+      <pre className="source">{text ?? "Reading report.md…"}</pre>
+    </section>
   );
 }
 
@@ -140,8 +211,49 @@ function Since({ run }: { run: StudioRun }) {
   );
 }
 
-function Problems({ run, problems }: { run: StudioRun; problems: m.Problem[] }) {
+// One problem card: thumbnail, what and where, the hit map with its words. A fixed one says when and by what.
+function Card({ index, run, p }: { index: StudioIndex; run: StudioRun; p: m.Problem }) {
+  const f = p.lead;
+  const s = run.session;
+  const mx = s && m.matrix(s);
+  const shot = f.front.evidence[0];
+  const fix = m.fixedBy(index.runs, run.id, f);
+  return (
+    <Link to="/runs/$runId/findings/$findingId" params={{ runId: run.id, findingId: f.id }} className={`prob ${p.closed ? "closed" : ""} ${fix ? "fixed" : ""}`}>
+      <span className="thumb">{shot ? <img src={evidenceUrl(run.id, shot)} alt="" loading="lazy" /> : <span className="meta">no screenshot</span>}</span>
+      <span className="body">
+        <span className="row">
+          <Sev severity={p.severity} />
+          <span className="tag">{f.front.kind}</span>
+          <span className="meta mono">{f.id} · {f.front.route}</span>
+          {p.closed && !fix && <span className="status">{f.front.status === "wontfix" ? "won't fix" : f.front.status}</span>}
+        </span>
+        <span className="t">{f.title ?? f.id}</span>
+        {fix ? (
+          <span className="fixline">
+            <Check />
+            <span>{m.fixedText(fix, f.front.note)}{(fix.retest?.run.id ?? fix.runId) && <span className="mono"> {fix.retest?.run.id ?? fix.runId}</span>}</span>
+          </span>
+        ) : (
+          <span className="actual">{plain(f.sections.Actual)}</span>
+        )}
+      </span>
+      <span className="hit">
+        {mx && s && (
+          <span className="mini" role="img" aria-label={m.hitLabel(p.cases, s)} title={m.hitLabel(p.cases, s)} style={{ gridTemplateColumns: `repeat(${mx.viewports.length}, 18px)` }}>
+            {mx.rows.flatMap((r) => r.cells.map((c, i) => <i key={`${r.scenario.name}-${i}`} className={!c.caseId ? "gap" : p.cases.includes(c.caseId) ? "on" : ""} />))}
+          </span>
+        )}
+        <span aria-hidden="true"><b className="px">{p.cases.length}</b><br /> {p.cases.length === 1 ? "case" : "cases"}</span>
+      </span>
+    </Link>
+  );
+}
+
+const LONG = 6; // from this many open problems, a severity filter appears
+function Problems({ index, run, problems }: { index: StudioIndex; run: StudioRun; problems: m.Problem[] }) {
   const list = useRef<HTMLDivElement>(null);
+  const [sev, setSev] = useState<string>();
   // j / k move the focus across the cards; Enter opens the focused one (it is a link).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -157,56 +269,75 @@ function Problems({ run, problems }: { run: StudioRun; problems: m.Problem[] }) 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // Back from a finding: focus its card, so j continues from there.
+  useEffect(() => {
+    if (returnTo?.run !== run.id) return;
+    const at = m.problemOf(problems, returnTo.finding);
+    returnTo = undefined;
+    const card = at >= 0 ? list.current?.querySelector<HTMLAnchorElement>(`a.prob[href$="/${CSS.escape(problems[at].lead.id)}"]`) : null;
+    if (card) {
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: "center" });
+    }
+  }, []); // on mount only: a later index push must not steal the focus
   if (!problems.length) return null;
   const s = run.session;
-  const mx = s && m.matrix(s);
-  const statuses = new Map<string, number>();
-  for (const p of problems) statuses.set(p.lead.front.status, (statuses.get(p.lead.front.status) ?? 0) + 1);
-  const statusLine = statuses.size === 1 ? [...statuses.keys()][0] : [...statuses].map(([k, n]) => `${n} ${k}`).join(" · ");
+  const open = problems.filter((p) => !p.closed);
+  const fixed = problems.filter((p) => p.lead.front.status === "fixed");
+  const wontfix = problems.filter((p) => p.lead.front.status === "wontfix");
+  const sevs = m.SEVERITIES.map((k) => [k, open.filter((p) => p.severity === k).length] as const).filter(([, n]) => n);
+  const shown = sev ? open.filter((p) => p.severity === sev) : open;
+  const vps = s ? [...new Set(s.cases.map((c) => m.viewport(c.viewport).label.toLowerCase()))] : [];
   return (
-    <section aria-labelledby="problems-h">
-      <h2 className="h2" id="problems-h"><span className="px">{problems.length}</span>{problems.length === 1 ? "problem" : "problems"}<span className="meta">duplicates folded in · {statusLine}</span></h2>
-      <div className="problems" ref={list}>
-        {problems.map((p) => {
-          const f = p.lead;
-          const shot = f.front.evidence[0];
-          return (
-            <Link key={f.id} to="/runs/$runId/findings/$findingId" params={{ runId: run.id, findingId: f.id }} className={`prob ${p.closed ? "closed" : ""}`}>
-              <span className="thumb">{shot ? <img src={evidenceUrl(run.id, shot)} alt="" loading="lazy" /> : <span className="meta">no screenshot</span>}</span>
-              <span className="body">
-                <span className="row">
-                  <Sev severity={p.severity} />
-                  <span className="tag">{f.front.kind}</span>
-                  <span className="meta mono">{f.id} · {f.front.route}</span>
-                  {p.closed && <span className="status">{f.front.status}</span>}
-                </span>
-                <span className="t">{f.title ?? f.id}</span>
-                <span className="actual">{plain(f.sections.Actual)}</span>
+    <div className="groups" ref={list}>
+      {!!open.length && (
+        <section aria-labelledby="problems-h">
+          <div className="h2row">
+            <h2 className="h2" id="problems-h"><span className="px">{open.length}</span>{open.length === 1 ? "problem" : "problems"} open<span className="meta">duplicates folded in</span></h2>
+            {s && (
+              <span className="legend meta">
+                <i aria-hidden="true" /> seen in that case; rows are scenarios, columns {vps.join(", ")}
               </span>
-              <span className="hit">
-                {mx && (
-                  <span className="mini" style={{ gridTemplateColumns: `repeat(${mx.viewports.length}, 18px)` }} aria-hidden="true">
-                    {mx.rows.flatMap((r) => r.cells.map((c, i) => <i key={`${r.scenario.name}-${i}`} className={!c.caseId ? "gap" : p.cases.includes(c.caseId) ? "on" : ""} />))}
-                  </span>
-                )}
-                <span><b className="px">{p.cases.length}</b><br />{p.cases.length === 1 ? "case" : "cases"}</span>
+            )}
+            <span className="meta khint"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>enter</kbd> opens</span>
+          </div>
+          {open.length >= LONG && sevs.length > 1 && (
+            <div className="tools">
+              <span className="seg" role="group" aria-label="Show problems of severity">
+                <button type="button" aria-pressed={!sev} onClick={() => setSev(undefined)}>All {open.length}</button>
+                {sevs.map(([k, n]) => (
+                  <button key={k} type="button" aria-pressed={sev === k} onClick={() => setSev(sev === k ? undefined : k)}>{k} {n}</button>
+                ))}
               </span>
-            </Link>
-          );
-        })}
-      </div>
-    </section>
+            </div>
+          )}
+          <div className="problems">{shown.map((p) => <Card key={p.lead.id} index={index} run={run} p={p} />)}</div>
+        </section>
+      )}
+      {!!fixed.length && (
+        <section aria-labelledby="fixed-h">
+          <h2 className="h2 fixedh" id="fixed-h"><Check /><span className="px">{fixed.length}</span>fixed</h2>
+          <div className="problems">{fixed.map((p) => <Card key={p.lead.id} index={index} run={run} p={p} />)}</div>
+        </section>
+      )}
+      {!!wontfix.length && (
+        <section aria-labelledby="wontfix-h">
+          <h2 className="h2" id="wontfix-h"><span className="px">{wontfix.length}</span>won't fix</h2>
+          <div className="problems">{wontfix.map((p) => <Card key={p.lead.id} index={index} run={run} p={p} />)}</div>
+        </section>
+      )}
+    </div>
   );
 }
 
-function Cases({ run }: { run: StudioRun }) {
+function Cases({ run, problems }: { run: StudioRun; problems: m.Problem[] }) {
   const s = run.session;
   if (!s?.cases.length) return null;
   const mx = m.matrix(s);
   const vps = mx.viewports.map(m.viewport);
   return (
     <section aria-labelledby="cases-h">
-      <h2 className="h2" id="cases-h"><span className="px">{s.cases.length}</span>{s.cases.length === 1 ? "case" : "cases"}<span className="meta">last screenshot of each</span></h2>
+      <h2 className="h2" id="cases-h"><span className="px">{s.cases.length}</span>{s.cases.length === 1 ? "case" : "cases"}<span className="meta">the last screenshot of each, whole</span></h2>
       <div className="sheet" style={{ gridTemplateColumns: `240px ${vps.map((v) => `minmax(0, ${v.tall ? 1 : 1.8}fr)`).join(" ")}` }}>
         <span className="hd">Scenario</span>
         {vps.map((v, i) => <span key={i} className="hd">{v.label} · {v.size}</span>)}
@@ -221,22 +352,23 @@ function Cases({ run }: { run: StudioRun }) {
           ...cells.map((c, i) => {
             const shot = c.caseId && m.lastEvidence(run.evidence, c.caseId);
             const result = c.verdict?.result;
+            const alt = shot ? m.shotAlt(scenario.name, mx.viewports[i], shot) : "";
             return (
               <div key={`${scenario.name}-${i}`} className="cell">
                 <span className="lbl">{vps[i].label} · {vps[i].size}</span>
                 {c.caseId ? (
                   <>
-                    <a className={`frame ${result === "fail" ? "fail" : ""} ${vps[i].tall ? "" : "desk"}`} href={shot ? evidenceUrl(run.id, shot) : undefined} target="_blank" rel="noreferrer" aria-label={shot ? `${c.caseId}: open ${shot}` : undefined}>
-                      {shot ? <img src={evidenceUrl(run.id, shot)} alt="" loading="lazy" /> : <span className="none-shot">no screenshot</span>}
-                      <V result={result} />
+                    <a className={`frame ${result === "fail" ? "fail" : ""} ${vps[i].tall ? "" : "desk"}`} style={{ "--ar": `${vps[i].w} / ${vps[i].h}` } as CSSProperties} href={shot ? evidenceUrl(run.id, shot) : undefined} target="_blank" rel="noreferrer" title={shot ? "Open the screenshot full size in a new tab" : undefined}>
+                      {shot ? <img src={evidenceUrl(run.id, shot)} alt={`${alt} (opens full size)`} loading="lazy" /> : <span className="none-shot">no screenshot</span>}
                     </a>
-                    {!!c.verdict?.findings.length && (
-                      <span className="ids">
-                        {c.verdict.findings.map((id) => (
-                          <Link key={id} to="/runs/$runId/findings/$findingId" params={{ runId: run.id, findingId: id }} aria-label={id} title={id}>{id.replace(/^.*-/, "")}</Link>
-                        ))}
-                      </span>
-                    )}
+                    <span className="fcap">
+                      <V result={result} />
+                      {m.problemsFor(problems, c.verdict?.findings ?? []).map((p) => (
+                        <Link key={p.lead.id} to="/runs/$runId/findings/$findingId" params={{ runId: run.id, findingId: p.lead.id }} className="chip" title={`${p.lead.id}: ${p.lead.title ?? ""}`}>
+                          <Sev severity={p.severity} /><span>{p.lead.title ?? p.lead.id}</span>
+                        </Link>
+                      ))}
+                    </span>
                     {c.verdict?.note && <span className="vnote">{c.verdict.note}</span>}
                   </>
                 ) : (
@@ -253,18 +385,20 @@ function Cases({ run }: { run: StudioRun }) {
 
 export function RunScreen({ index, run }: { index: StudioIndex; run: StudioRun }) {
   const problems = m.problems(run);
+  const [report, setReport] = useState(false);
   return (
     <>
+      <Strip index={index} run={run} />
       <section className="top">
-        <Picker index={index} run={run} />
-        <Eyebrow index={index} run={run} />
-        <Score run={run} problems={problems} />
-        {run.session?.summary && <p className="lead">{run.session.summary}</p>}
+        <Head index={index} run={run} problems={problems} report={report} onReport={() => setReport(!report)} />
+        {report && <Report run={run} />}
+        <Lead index={index} run={run} />
+        {run.session?.summary && <Summary text={run.session.summary} />}
         <Since run={run} />
         <Attention run={run} />
       </section>
-      <Problems run={run} problems={problems} />
-      <Cases run={run} />
+      <Problems index={index} run={run} problems={problems} />
+      <Cases run={run} problems={problems} />
     </>
   );
 }
