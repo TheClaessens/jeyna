@@ -54,6 +54,8 @@ await build({
   minify: true,
   legalComments: "none",
   define: { "process.env.NODE_ENV": '"production"' },
+  // The fonts are files beside the page (below), not modules to bundle.
+  external: ["/fonts/*"],
   logLevel: "warning",
 });
 await build({
@@ -73,3 +75,18 @@ await build({
 cpSync("src/studio/index.html", "plugin/studio/index.html");
 cpSync("docs/design/jeyna-anchor.svg", "plugin/studio/anchor.svg");
 cpSync("docs/design/jeyna-the-crab.svg", "plugin/studio/crab.svg");
+// Day watch's crab sits on the light stage colour instead of the navy tile, so it reads as one of the studio's own
+// surfaces in the light theme (D42); the hair and eyes keep their colours.
+writeFileSync("plugin/studio/crab-day.svg", readFileSync("docs/design/jeyna-the-crab.svg", "utf8").replace('fill="#0E1F38"', 'fill="#C9D5E2"'));
+
+// The studio's three faces, served by the sidecar itself so the page asks no other host for anything (D42): the latin
+// subset of each variable font from its @fontsource-variable package (build time only, D13), with its OFL licence.
+mkdirSync("plugin/studio/fonts", { recursive: true });
+for (const [pkg, file] of [
+  ["geist", "geist-latin-wght-normal.woff2"],
+  ["geist-mono", "geist-mono-latin-wght-normal.woff2"],
+  ["bricolage-grotesque", "bricolage-grotesque-latin-opsz-normal.woff2"],
+]) {
+  cpSync(`node_modules/@fontsource-variable/${pkg}/files/${file}`, `plugin/studio/fonts/${file}`);
+  cpSync(`node_modules/@fontsource-variable/${pkg}/LICENSE`, `plugin/studio/fonts/OFL-${pkg}.txt`);
+}

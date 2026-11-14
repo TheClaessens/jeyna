@@ -66,6 +66,9 @@ test("text changes only while open; the note outlives a status change until a ne
   expect(() => updateFeedback(root, "FB-001", { text: "x" })).toThrow("FB-001 is processed; only an open item's text can change. Reopen it first.");
   updateFeedback(root, "FB-001", { status: "done" });
   expect(readFeedback(root)[0].front).toMatchObject({ status: "done", note: "bumped to 44 px" });
+  // The studio's undo of "Checked: done" puts it back to processed, note and all (D42).
+  updateFeedback(root, "FB-001", { status: "processed" });
+  expect(readFeedback(root)[0].front).toMatchObject({ status: "processed", note: "bumped to 44 px" });
   updateFeedback(root, "FB-001", { status: "wontfix", note: "not needed after all" });
   expect(readFeedback(root)[0].front?.note).toBe("not needed after all");
   updateFeedback(root, "FB-001", { status: "open" });
