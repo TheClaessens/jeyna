@@ -317,6 +317,7 @@ kbd { font: 500 12px var(--mono); border: 1px solid var(--line2); border-bottom-
 .seen .mono { white-space: nowrap; }
 .seen a:hover { border-color: var(--line2); color: var(--text); }
 .hand { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 18px 20px; border-radius: 16px; border: 1px dashed var(--line2); }
+.hand:not(:has(.next)) { padding: 0; border: 0; } /* only Details left: no box around one link */
 .hand .next { flex: 1 0 100%; display: flex; flex-direction: column; gap: 6px; color: var(--text2); }
 .hand .next h2 { font: 600 13px var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--text2); }
 details.more { min-width: 0; }
