@@ -203134,7 +203134,9 @@ var TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8"
+  ".json": "application/json; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8"
 };
 function sendFile(res, path) {
   if (!existsSync4(path) || !statSync(path).isFile()) return notFound(res);
@@ -203262,7 +203264,9 @@ data: ${payload}
     }
   }
   const asset = basename2(url2.pathname);
-  if (["app.js", "app.css", "anchor.svg", "crab.svg"].includes(asset)) return sendFile(res, join5(assets, asset));
+  if (["app.js", "app.css", "anchor.svg", "crab.svg", "crab-day.svg"].includes(asset)) return sendFile(res, join5(assets, asset));
+  const font = /^\/fonts\/([\w-]+\.(?:woff2|txt))$/.exec(url2.pathname);
+  if (font) return sendFile(res, join5(assets, "fonts", font[1]));
   return sendFile(res, join5(assets, "index.html"));
 }
 var port = Number(values.port ?? process.env.JEYNA_STUDIO_PORT ?? 4710);

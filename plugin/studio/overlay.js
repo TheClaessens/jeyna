@@ -12,13 +12,13 @@ Error generating stack: `+a.message+`
    neither the studio's dark theme nor an app's \`color-scheme: dark\` reaches its text. Geist where the page has it (the
    studio loads it), the system face in an app. Fixed to the viewport; the stage is the image at display size. */
 .jo {
-  --frost: #1F6FB2; --frost-hover: #195D96; --text: #0A1422; --meta: #5D6F86; --line: rgba(10, 20, 34, .18); --clay: #BC4E2A; --gold: #93680A;
+  --frost: #1D68A7; --frost-hover: #195D96; --text: #0A1422; --meta: #55667B; --line: rgba(10, 20, 34, .18); --clay: #A94626; --gold: #845D09;
   --shade: rgba(10, 20, 34, .45); --lift: 0 12px 32px rgba(10, 20, 34, .22);
   color-scheme: light;
   position: fixed; inset: 0; display: grid; place-items: center; outline: none;
   font: 14px/1.5 'Geist', system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased;
 }
-.jo ::selection { background: rgba(31, 111, 178, .22); }
+.jo ::selection { background: rgba(29, 104, 167, .22); }
 .jo kbd { font: 500 12px/1.4 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; padding: 0 5px; color: inherit; background: none; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; }
 .jo button { font: 500 14px 'Geist', system-ui, sans-serif; color: var(--text); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
 .jo button:hover { background: #F5F7FA; }
@@ -101,13 +101,13 @@ dialog.jw-freeze::backdrop { background: transparent; }
 .jo-hint button { pointer-events: auto; }
 /* A recording: the ring just outside the region and the timer, both outside it, so never in a frame. */
 .jw-ring, .jw-hud { position: fixed; inset: auto; margin: 0; }
-.jw-ring { box-sizing: border-box; padding: 0; border: 2px solid #BC4E2A; border-radius: 2px; background: transparent; pointer-events: none; }
+.jw-ring { box-sizing: border-box; padding: 0; border: 2px solid #A94626; border-radius: 2px; background: transparent; pointer-events: none; }
 .jw-hud { box-sizing: border-box; width: 240px; height: 36px; padding: 0 4px 0 12px; align-items: center; gap: 8px; background: #0A1422; color: #EAF1F8;
   border: 1px solid rgba(234, 241, 248, .18); border-radius: 12px; font: 500 13px/1 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
 .jw-hud:popover-open { display: flex; }
 .jw-hud span:nth-child(2) { flex: 1; }
 .jw-hud.low, .jw-hud.low button { color: #fff; }
-.jw-hud.low { background: #93680A; }
+.jw-hud.low { background: #845D09; }
 .jw-hud.low button { background: rgba(10, 20, 34, .28); }
 .jw-hud button { font: 500 13px 'Geist', system-ui, sans-serif; color: #EAF1F8; background: rgba(234, 241, 248, .14); border: 0; border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
 .jw-hud button:focus-visible { outline: 2px solid #8FD3FF; outline-offset: 1px; }
