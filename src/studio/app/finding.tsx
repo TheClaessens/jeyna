@@ -279,7 +279,7 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
         <span><kbd>c</kbd> copy for Claude</span>
         <span><kbd>r</kbd> copy retest</span>
         <span><kbd>j</kbd> <kbd>k</kbd> next, previous problem</span>
-        <span><kbd>esc</kbd> back to the run</span>
+        <span><kbd>Esc</kbd> back to the run</span>
       </footer>
       {lightbox && <EvidenceLightbox {...lightbox} onClose={() => setLightbox(undefined)} onSaved={setSaved} />}
       {saved && <SavedToast id={saved} onDone={() => setSaved(undefined)} />}

@@ -2,7 +2,8 @@
    where the studio's stylesheet does not reach. They are the studio's Day watch values (D38), so it reads as the same
    product, and it is self-contained (D42): its own colour scheme, a background on every control and its own kbd, so
    neither the studio's dark theme nor an app's `color-scheme: dark` reaches its text. Geist where the page has it (the
-   studio loads it), the system face in an app. Fixed to the viewport; the stage is the image at display size. */
+   studio loads it), the system face in an app. Fixed to the viewport; the stage is the image at display size. Sizes and radii are steps of the studio's
+   two scales (studio.css, D42): type 12 · 13 · 14 · 15, radius 3 · 6 · 10 · 14. */
 .jo {
   --frost: #1D68A7; --frost-hover: #195D96; --text: #0A1422; --meta: #55667B; --line: rgba(10, 20, 34, .18); --clay: #A94626; --gold: #845D09;
   --shade: rgba(10, 20, 34, .45); --lift: 0 12px 32px rgba(10, 20, 34, .22);
@@ -12,7 +13,7 @@
 }
 .jo ::selection { background: rgba(29, 104, 167, .22); }
 .jo kbd { font: 500 12px/1.4 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; padding: 0 5px; color: inherit; background: none; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; }
-.jo button { font: 500 14px 'Geist', system-ui, sans-serif; color: var(--text); background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+.jo button { font: 500 14px 'Geist', system-ui, sans-serif; color: var(--text); background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
 .jo button:hover { background: #F5F7FA; }
 .jo button.primary { background: var(--frost); border-color: var(--frost); color: #fff; font-weight: 600; }
 .jo button.primary:hover { background: var(--frost-hover); }
@@ -23,7 +24,7 @@
 
 /* Centred, as wide as its words, and wrapping rather than cutting a key off when the window is narrow (D42). */
 .jo-hint { position: fixed; top: 12px; left: 12px; right: 12px; width: fit-content; margin: 0 auto; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
-  box-sizing: border-box; padding: 6px 6px 6px 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--lift); font-size: 13px; }
+  box-sizing: border-box; padding: 6px 6px 6px 14px; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--lift); font-size: 13px; }
 .jo-hint > span:not(.jo-title) { flex: 1 1 14em; }
 .jo-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: var(--meta); }
 
@@ -33,7 +34,7 @@
 .jo-stage.empty::after { content: ""; position: absolute; inset: 0; background: var(--shade); }
 .jo-sel { position: absolute; cursor: move; outline: none; box-shadow: 0 0 0 1px #fff inset, 0 0 0 9999px var(--shade); border: 2px solid var(--frost); }
 .jo-sel:focus-visible { border-style: dashed; }
-.jo-h { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -6px; background: #fff; border: 2px solid var(--frost); border-radius: 2px; }
+.jo-h { position: absolute; width: 10px; height: 10px; margin: -6px 0 0 -6px; background: #fff; border: 2px solid var(--frost); border-radius: 3px; }
 .jo-h.nw { left: 0; top: 0; cursor: nwse-resize; } .jo-h.n { left: 50%; top: 0; cursor: ns-resize; } .jo-h.ne { left: 100%; top: 0; cursor: nesw-resize; }
 .jo-h.e { left: 100%; top: 50%; cursor: ew-resize; } .jo-h.se { left: 100%; top: 100%; cursor: nwse-resize; } .jo-h.s { left: 50%; top: 100%; cursor: ns-resize; }
 .jo-h.sw { left: 0; top: 100%; cursor: nesw-resize; } .jo-h.w { left: 0; top: 50%; cursor: ew-resize; }

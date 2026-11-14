@@ -82,7 +82,7 @@ function Root() {
       <main className="main" id="main" ref={main} tabIndex={-1}>
         {index && !connected && (
           <p className="stale" role="status">
-            I lost the studio sidecar. This page shows the files as they were at {m.hm(index.generated)} and may be out of date.
+            The studio sidecar stopped answering. This page shows the files as they were at {m.hm(index.generated)} and may be out of date.
             I keep trying to reconnect; if it does not come back, run <span className="mono">/jeyna:studio</span> again.
           </p>
         )}

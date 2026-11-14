@@ -4,10 +4,10 @@
 :host { all: initial; }
 /* display only while open: a closed popover must stay display: none, or hiding it before a snap would not hide it. */
 .jw-pill, .jw-toast { color-scheme: dark; margin: 0; padding: 4px; inset: auto 16px 16px auto; align-items: center; gap: 4px;
-  background: #0A1422; color: #EAF1F8; border: 1px solid rgba(234, 241, 248, .18); border-radius: 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+  background: #0A1422; color: #EAF1F8; border: 1px solid rgba(234, 241, 248, .18); border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
   font: 500 13px/1.4 'Geist', system-ui, sans-serif; }
 .jw-pill:popover-open, .jw-toast:popover-open { display: flex; }
-.jw-pill button, .jw-toast button { display: inline-flex; align-items: center; font: inherit; color: inherit; background: transparent; border: 0; border-radius: 8px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+.jw-pill button, .jw-toast button { display: inline-flex; align-items: center; font: inherit; color: inherit; background: transparent; border: 0; border-radius: 10px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
 .jw-pill button:hover, .jw-toast button:hover { background: rgba(234, 241, 248, .1); }
 .jw-pill button:focus-visible, .jw-toast button:focus-visible { outline: 2px solid #8FD3FF; outline-offset: 1px; }
 .jw-mark { padding: 4px 6px !important; color: #8FD3FF !important; }
@@ -22,17 +22,17 @@ dialog.jw-freeze::backdrop { background: transparent; }
 .jo-hint button { pointer-events: auto; }
 /* A recording: the ring just outside the region and the timer, both outside it, so never in a frame. */
 .jw-ring, .jw-hud { position: fixed; inset: auto; margin: 0; }
-.jw-ring { box-sizing: border-box; padding: 0; border: 2px solid #A94626; border-radius: 2px; background: transparent; pointer-events: none; }
+.jw-ring { box-sizing: border-box; padding: 0; border: 2px solid #A94626; border-radius: 3px; background: transparent; pointer-events: none; }
 .jw-hud { box-sizing: border-box; width: 240px; height: 36px; padding: 0 4px 0 12px; align-items: center; gap: 8px; background: #0A1422; color: #EAF1F8;
-  border: 1px solid rgba(234, 241, 248, .18); border-radius: 12px; font: 500 13px/1 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  border: 1px solid rgba(234, 241, 248, .18); border-radius: 14px; font: 500 13px/1 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
 .jw-hud:popover-open { display: flex; }
 .jw-hud span:nth-child(2) { flex: 1; }
 .jw-hud.low, .jw-hud.low button { color: #fff; }
 .jw-hud.low { background: #845D09; }
 .jw-hud.low button { background: rgba(10, 20, 34, .28); }
-.jw-hud button { font: 500 13px 'Geist', system-ui, sans-serif; color: #EAF1F8; background: rgba(234, 241, 248, .14); border: 0; border-radius: 8px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+.jw-hud button { font: 500 13px 'Geist', system-ui, sans-serif; color: #EAF1F8; background: rgba(234, 241, 248, .14); border: 0; border-radius: 10px; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
 .jw-hud button:focus-visible { outline: 2px solid #8FD3FF; outline-offset: 1px; }
-.jw-dot { width: 10px; height: 10px; border-radius: 5px; background: #F0906F; }
+.jw-dot { width: 10px; height: 10px; border-radius: 50%; background: #F0906F; }
 .jw-hud.low .jw-dot { background: #fff; }
 @media (prefers-reduced-motion: no-preference) { .jw-dot { animation: jw-blink 1s steps(2, start) infinite; } }
 @keyframes jw-blink { to { visibility: hidden; } }

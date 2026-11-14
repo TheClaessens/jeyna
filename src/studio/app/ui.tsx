@@ -104,7 +104,7 @@ export function Sidebar({ index, connected, section, runId, yours, onHelp }: { i
           return (
             <Link key={r.id} to="/runs/$runId" params={{ runId: r.id }} aria-current={r.id === runId ? "page" : undefined} title={r.id} className={s?.status === "aborted" ? "aborted" : undefined}>
               <span className="when">{s ? `${m.day(s.started)} · ${m.hm(s.started)}` : r.id}{retest && <span className="tag">retest</span>}</span>
-              <span className="flow">{s ? `${retest ?? m.flowName(s)} · ${m.outcome(s).text}` : r.sessionError ? "session.json does not read" : "no session.json"}</span>
+              <span className="flow">{s ? `${retest ?? m.flowName(s)} · ${m.outcome(s).text}` : r.sessionError ? "session.json does not parse" : "no session.json"}</span>
               <Pips session={s} />
             </Link>
           );
@@ -115,11 +115,12 @@ export function Sidebar({ index, connected, section, runId, yours, onHelp }: { i
         {idle && (
           <div className="foot">
             <Crab />
-            No run is going and the app window is closed.
+            No run is playing and the app window is closed.
           </div>
         )}
-        <button type="button" className="helpbtn" onClick={onHelp} aria-keyshortcuts="?">
-          Help and keys <kbd aria-hidden="true">?</kbd>
+        {/* Under 900 px only the ? shows, so the top bar stays one row; the name stays "Help and keys". */}
+        <button type="button" className="helpbtn" onClick={onHelp} aria-label="Help and keys" aria-keyshortcuts="?" title="Help and keys (?)">
+          <span className="hl">Help and keys</span> <kbd aria-hidden="true">?</kbd>
         </button>
       </div>
     </aside>
@@ -161,6 +162,47 @@ export const Vacant = ({ title, children }: { title: string; children?: ReactNod
 
 // The help sheet (D42): the keys, five words from the glossary, and where to read more. Opened by ? or the sidebar.
 const REPO = "https://github.com/TheClaessens/jeyna";
+// The keys of each page, as the pages and the capture overlay define them (run.tsx, finding.tsx, feedback.tsx,
+// capture.tsx, overlay/Overlay.tsx, overlay/inject.tsx). A key added there is added here.
+const KEYS = (mac: boolean): [string, [string[], string][]][] => {
+  const [alt, shift, cmd] = mac ? ["⌥", "⇧", "⌘"] : ["Alt", "Shift", "Ctrl"];
+  const combo = (...k: string[]) => k.join(mac ? "" : " ");
+  return [
+    ["Everywhere", [
+      [["?"], "This sheet; Esc closes it"],
+      [["Tab"], "From the top of a page, the first stop is Skip to content"],
+    ]],
+    ["A run", [
+      [["j", "k"], "Next and previous problem"],
+      [["Enter"], "Open the problem that has the focus"],
+    ]],
+    ["A finding", [
+      [["c"], "Copy for Claude"],
+      [["r"], "Copy retest"],
+      [["j", "k"], "Next and previous problem of the run"],
+      [["Esc"], "Back to the run, on this problem's card"],
+    ]],
+    ["Feedback", [
+      [["j", "k"], "Next and previous item, in reading order"],
+      [["Enter"], "Open the item that has the focus"],
+    ]],
+    ["A feedback item", [
+      [["j", "k"], "Next and previous item in the same column"],
+      [["Esc"], "Back to Feedback; first closes the ⋯ menu"],
+      [["←", "→", "Home", "End"], "Step through a recording's frames, on its frame strip"],
+    ]],
+    ["Selecting a region", [
+      [["A"], "Select the whole screenshot or app window; a click does the same"],
+      [["←", "↑", "→", "↓"], `Move the selection when it has the focus; ${shift} for 10 px, ${alt} to resize`],
+      [[combo(cmd, "↩")], "Save"],
+      [["Esc"], "Cancel; asks first when you have written something"],
+    ]],
+    ["The app window you open from Live", [
+      [[combo(alt, shift, "S")], "Snap"],
+      [[combo(alt, shift, "R")], "Record; the same keys stop it"],
+    ]],
+  ];
+};
 export function HelpSheet({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -176,14 +218,22 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
           <h2 id="help-h">Help</h2>
           <button type="button" className="btn ghost" onClick={close}>Close <kbd>Esc</kbd></button>
         </header>
-        <h3>Keys</h3>
-        <dl>
-          <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next and previous: problems on a run, findings, feedback items and tiles</dd>
-          <dt><kbd>Enter</kbd></dt><dd>Open what has the focus</dd>
-          <dt><kbd>Esc</kbd></dt><dd>Back to the list; first closes a menu or this sheet</dd>
-          <dt><kbd>?</kbd></dt><dd>This sheet</dd>
-          <dt><kbd>{mac ? "⌥⇧S" : "Alt Shift S"}</kbd> <kbd>{mac ? "⌥⇧R" : "Alt Shift R"}</kbd></dt><dd>Snap and record, in the app window you open from Live</dd>
-        </dl>
+        {/* Every key the studio has, by page (D42). A page's keys work when no text field has the focus. */}
+        <div className="keygrid">
+        {KEYS(mac).map(([where, rows]) => (
+          <section key={where} className="keyset">
+            <h3>{where}</h3>
+            <dl>
+              {rows.map(([keys, what]) => (
+                <span key={what} style={{ display: "contents" }}>
+                  <dt>{keys.map((k, i) => <kbd key={i}>{k}</kbd>)}</dt>
+                  <dd>{what}</dd>
+                </span>
+              ))}
+            </dl>
+          </section>
+        ))}
+        </div>
         <h3>Words</h3>
         <dl className="words">
           <dt>Case</dt><dd>One scenario at one viewport. Each case gets a verdict: pass, fail, blocked or skipped.</dd>

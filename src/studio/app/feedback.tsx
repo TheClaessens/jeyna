@@ -153,7 +153,7 @@ function turn(items: FeedbackItem[]) {
   const broken = items.filter((i) => !i.front).length;
   const check = yourTurn(items) - broken;
   const claude = items.filter((i) => i.front?.status === "open").length;
-  const yours = [check && `${m.plural(check, "item")} ${check === 1 ? "waits" : "wait"} for your check`, broken && `${m.plural(broken, "file")} ${broken === 1 ? "does" : "do"} not read; fix or delete ${broken === 1 ? "it" : "them"}`].filter(Boolean);
+  const yours = [check && `${m.plural(check, "item")} ${check === 1 ? "waits" : "wait"} for your check`, broken && `${m.plural(broken, "file")} ${broken === 1 ? "does" : "do"} not parse; fix or delete ${broken === 1 ? "it" : "them"}`].filter(Boolean);
   return `${yours.length ? yours.join(", and ") : "Nothing waits on you"}. ${claude ? `${claude} ${claude === 1 ? "waits" : "wait"} on Claude.` : "Nothing waits on Claude."}`;
 }
 
@@ -189,7 +189,7 @@ export function FeedbackListScreen({ index }: { index: StudioIndex }) {
       <>
         <Vacant title="No feedback yet">
           <p>
-            You give feedback in two places. On <Link to="/live" className="link">Live</Link>, open your app and press ⌥⇧S to snap what should change.
+            You give feedback in two places. On <Link to="/live" className="link">Live</Link>, open your app and press <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌥⇧S" : "Alt Shift S"}</kbd> to snap what should change.
             Or open a finding{run && <> (for example on the <Link to="/runs/$runId" params={{ runId: run.id }} className="link">latest run</Link>)</>} and use
             "Give feedback on this screenshot", which works while your app is not running.
           </p>
@@ -203,8 +203,8 @@ export function FeedbackListScreen({ index }: { index: StudioIndex }) {
   return (
     <>
       <section className="top" style={{ gap: 22 }}>
-        <h1 className="h1" style={{ fontSize: 44 }}>Feedback</h1>
-        <p className="lead">Snap or record on <Link to="/live">Live</Link>, or on a finding's screenshot, write what should change, then hand the list to Claude.</p>
+        <h1 className="h1">Feedback</h1>
+        <p className="lead">Snap or record on <Link to="/live">Live</Link>, or snap part of a finding's screenshot, write what should change, then hand the list to Claude.</p>
         <p className="turn" role="status">{turn(items)}</p>
         <div className="prompt">
           <code>{prompt()}</code>

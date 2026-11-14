@@ -58,7 +58,7 @@ function Strip({ index, run }: { index: StudioIndex; run: StudioRun }) {
         return (
           <Link key={r.id} to="/runs/$runId" params={{ runId: r.id }} aria-current={r.id === run.id ? "page" : undefined} title={r.id}>
             <span className="when">{s ? `${m.day(s.started)} · ${m.hm(s.started)}` : r.id}</span>
-            <span className="flow">{s ? `${m.flowName(s)} · ${m.outcome(s).text}` : "session.json does not read"}</span>
+            <span className="flow">{s ? `${m.flowName(s)} · ${m.outcome(s).text}` : "session.json does not parse"}</span>
             <Pips session={s} />
           </Link>
         );
@@ -87,7 +87,7 @@ function Head({ index, run, problems, report, onReport }: { index: StudioIndex; 
         {o ? (
           <h1 className="what"><span className="sr">{o.count} of {o.of} </span>{o.of === 1 ? "case" : "cases"} {o.verb}<span>{sub}</span></h1>
         ) : (
-          <h1 className="what">{run.sessionError ? "session.json does not read" : "no session.json"}<span className="mono">{run.id}</span></h1>
+          <h1 className="what">{run.sessionError ? "session.json does not parse" : "no session.json"}<span className="mono">{run.id}</span></h1>
         )}
         <div className="eyebrow">
           {s && (
@@ -294,12 +294,15 @@ function Problems({ index, run, problems }: { index: StudioIndex; run: StudioRun
         <section aria-labelledby="problems-h">
           <div className="h2row">
             <h2 className="h2" id="problems-h"><span className="px">{open.length}</span>{open.length === 1 ? "problem" : "problems"} open<span className="meta">duplicates folded in</span></h2>
-            {s && (
-              <span className="legend meta">
-                <i aria-hidden="true" /> seen in that case; rows are scenarios, columns {vps.join(", ")}
-              </span>
-            )}
-            <span className="meta khint"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>enter</kbd> opens</span>
+            {/* Beside the heading when the row has room, else one line of its own under it (D42). */}
+            <span className="aside meta">
+              {s && (
+                <span className="legend">
+                  <i aria-hidden="true" /> seen in that case; rows are scenarios, columns {vps.join(", ")}
+                </span>
+              )}
+              <span className="khint"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> opens</span>
+            </span>
           </div>
           {open.length >= LONG && sevs.length > 1 && (
             <div className="tools">

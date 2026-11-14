@@ -38,7 +38,7 @@ Jeyna's features are called abilities. There are two so far.
 
 **Feedback.** You show Claude what should change.
 
-- You snap or record a part of your running app, or of a finding's screenshot, and type what should change right next to it.
+- You snap or record a part of your running app, or snap part of a finding's screenshot, and type what should change right next to it.
 - `/jeyna:feedback` hands it to Claude, with exactly the pixels you selected.
 
 A few things hold for both:
