@@ -9,54 +9,77 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import * as m from "../model.js";
 import type { StudioFinding, StudioIndex, StudioRun } from "../types.js";
 import { EvidenceLightbox, SavedToast } from "./capture.js";
-import { Attention, evidenceUrl, filePath, rememberFinding } from "./run.js";
-import { Check, CopyButton, Cross, Sev, V } from "./ui.js";
+import { Attention, type Copy, CopyBtn, CopyNote, evidenceUrl, filePath, rememberFinding } from "./run.js";
+import { Speaker } from "./speaker.js";
+import { Check, Cross, Sev, useMedia, V } from "./ui.js";
 
 const Html = ({ html, className = "" }: { html?: string; className?: string }) => (
   <div className={`prose ${className}`} dangerouslySetInnerHTML={{ __html: html ?? "" }} />
 );
 const none = (html?: string) => !html || /^<p>None given\.?<\/p>$/.test(html.trim());
+const quiet = (e: KeyboardEvent) =>
+  e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "") || !!document.querySelector("dialog[open]");
 
-// The fixed state: what fixed it, a link to the retest run, and then against now when both have a screenshot.
+// The fixed state, in Jeyna's words: what fixed it and a link to the retest run. When both have a screenshot, Then and
+// Now share one stage the width of the page, switched by a button or t, each opening full size (D43).
 function Fixed({ index, run, finding }: { index: StudioIndex; run: StudioRun; finding: m.Parsed }) {
   const fix = m.fixedBy(index.runs, run.id, finding);
-  if (!fix) return null;
-  const r = fix.retest;
+  const [show, setShow] = useState<"then" | "now">("now");
+  const r = fix?.retest;
   const then = finding.front.evidence[0];
   const now = r && m.lastEvidence(r.run.evidence, r.caseId);
+  const both = !!(then && now && r);
+  useEffect(() => {
+    if (!both) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "t" || quiet(e)) return;
+      setShow((s) => (s === "then" ? "now" : "then"));
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [both]);
+  if (!fix) return null;
   const named = fix.runId && index.runs.some((x) => x.id === fix.runId) ? fix.runId : undefined;
   const link = r?.run.id ?? named;
-  const frame = (vp: string) => {
-    const v = m.viewport(vp);
-    return { className: `frame ${v.tall ? "" : "desk"}`, style: { "--ar": `${v.w} / ${v.h}` } as CSSProperties };
+  const shots = then && now && r && {
+    then: { url: evidenceUrl(run.id, then), alt: `Then: ${m.shotAlt(finding.front.scenario, finding.front.viewport, then)}`, cap: `${m.day(run.session?.started ?? finding.front.created)}, this run` },
+    now: { url: evidenceUrl(r.run.id, now), alt: `Now: ${m.shotAlt(finding.front.scenario, r.viewport, now)}`, cap: `${m.day(r.when)}, the retest that passed` },
   };
+  const v = m.viewport(finding.front.viewport);
   return (
     <section className="fixedstate" aria-labelledby="fixed-h">
-      <h2 id="fixed-h"><Check />{m.fixedText(fix, finding.front.note)}</h2>
-      {link && (
-        <p>
-          <Link to="/runs/$runId" params={{ runId: link }} className="link">Open the retest run {link}</Link>
-        </p>
-      )}
-      {then && now && r && (
+      <Speaker>
+        <h2 id="fixed-h"><Check />{m.fixedText(fix, finding.front.note)}</h2>
+        {link && (
+          <p>
+            <Link to="/runs/$runId" params={{ runId: link }} className="link">Open the retest run {link}</Link>
+          </p>
+        )}
+      </Speaker>
+      {shots && (
         <div className="thennow">
-          <figure>
-            <span {...frame(finding.front.viewport)}><img src={evidenceUrl(run.id, then)} alt={`Then: ${m.shotAlt(finding.front.scenario, finding.front.viewport, then)}`} /></span>
-            <figcaption><b>Then</b> {m.day(run.session?.started ?? finding.front.created)}, this run</figcaption>
-          </figure>
-          <figure>
-            <span {...frame(r.viewport)}><img src={evidenceUrl(r.run.id, now)} alt={`Now: ${m.shotAlt(finding.title ?? finding.id, r.viewport, now)}`} /></span>
-            <figcaption><b>Now</b> {m.day(r.when)}, the retest that passed</figcaption>
-          </figure>
+          <div className="tnbar">
+            <span className="seg" role="group" aria-label="Show the screenshot from">
+              <button type="button" aria-pressed={show === "then"} onClick={() => setShow("then")}>Then</button>
+              <button type="button" aria-pressed={show === "now"} onClick={() => setShow("now")}>Now</button>
+            </span>
+            <kbd className="khint" title="Press t">t</kbd>
+            <span className="cap">{shots[show].cap}</span>
+          </div>
+          <a className={`tnframe ${v.tall ? "tall" : ""}`} style={{ "--ar": `${v.w} / ${v.h}` } as CSSProperties} href={shots[show].url} target="_blank" rel="noreferrer" title="Open full size in a new tab">
+            {(["then", "now"] as const).map((k) => <img key={k} src={shots[k].url} alt={`${shots[k].alt} (opens full size in a new tab)`} hidden={show !== k} />)}
+          </a>
         </div>
       )}
     </section>
   );
 }
 
-// Every retest of this finding: when, the verdict, the run, and what it recorded.
-function Retests({ index, run, finding }: { index: StudioIndex; run: StudioRun; finding: StudioFinding }) {
-  const rs = m.retestsOf(index.runs, run.id, finding.id);
+// Every retest of this finding: when, the verdict, the run, and what it recorded. Folded into the fixed banner when
+// its only retest is the one that passed (D43).
+function Retests({ index, run, finding }: { index: StudioIndex; run: StudioRun; finding: m.Parsed }) {
+  const rs = m.listedRetests(index.runs, run.id, finding);
   if (!rs.length) return null;
   return (
     <section className="retests" aria-labelledby="retests-h">
@@ -81,13 +104,15 @@ function Retests({ index, run, finding }: { index: StudioIndex; run: StudioRun; 
 export function FindingScreen({ index, run, finding }: { index: StudioIndex; run: StudioRun; finding: StudioFinding }) {
   const { view } = useSearch({ strict: false }) as { view?: "source" };
   const navigate = useNavigate();
+  // Below 900 px, beside a terminal: Expected and Actual first, then the capture, then the steps (D43).
+  const narrow = useMedia("(max-width: 900px)");
   // Fixed when opened, so the item names this finding even if the page behind changes.
   const [lightbox, setLightbox] = useState<{ run: string; evidence: string; finding: string }>();
   const [saved, setSaved] = useState<string>();
   // The last copy on this finding, for the next-step line; it stays until another finding opens.
-  const [copied, setCopied] = useState<{ id: string; what: "claude" | "retest" }>();
-  const claudeBtn = useRef<HTMLSpanElement>(null);
-  const retestBtn = useRef<HTMLSpanElement>(null);
+  const [copied, setCopied] = useState<Copy & { id: string }>();
+  const claudeBtn = useRef<HTMLButtonElement>(null);
+  const retestBtn = useRef<HTMLButtonElement>(null);
 
   const problems = m.problems(run);
   const at = m.problemOf(problems, finding.id);
@@ -100,13 +125,12 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
   useEffect(() => () => rememberFinding(run.id, finding.id), [run.id, finding.id]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? "") || document.querySelector("dialog[open]")) return;
+      if (quiet(e)) return;
       if (e.key === "j" && next) go(next.id);
       else if (e.key === "k" && prev) go(prev.id);
       else if (e.key === "Escape") back();
-      else if (e.key === "c" && claudeBtn.current) claudeBtn.current.querySelector("button")?.click();
-      else if (e.key === "r" && retestBtn.current) retestBtn.current.querySelector("button")?.click();
+      else if (e.key === "c" && claudeBtn.current) claudeBtn.current.click();
+      else if (e.key === "r" && retestBtn.current) retestBtn.current.click();
       else return;
       e.preventDefault();
     };
@@ -120,20 +144,31 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
   const others = at >= 0 ? problems[at].members.filter((f) => f.id !== finding.id) : [];
   const vp = fr && m.viewport(fr.viewport);
   const retest = m.retestCommand(index.runs, run.id, finding.id);
-  const said = copied?.id === finding.id ? copied.what : undefined;
+  const said = copied?.id === finding.id ? copied : undefined;
+  const onCopy = (c: Copy) => setCopied({ ...c, id: finding.id });
+  // A duplicate hands over the problem it folds into (D43).
+  const target = fr && m.handoff(problems, { ...finding, front: fr });
+  const targetRetest = target && m.retestCommand(index.runs, run.id, target.id);
 
   const nav = (
     <nav className="fnav" aria-label="Finding navigation">
-      <Link to="/runs/$runId" params={{ runId: run.id }} className="back">← {s ? `${m.flowName(s)} · ${m.day(s.started)}, ${m.hm(s.started)}` : run.id}</Link>
+      <Link to="/runs/$runId" params={{ runId: run.id }} className="back">← {m.runLabel(run)}</Link>
       <span className="grow" />
-      {fr && (
+      {target && targetRetest && (
         <span className="acts">
-          <span ref={claudeBtn} className="act" onClick={(e) => (e.target as HTMLElement).closest("button") && setCopied({ id: finding.id, what: "claude" })}>
-            <CopyButton text={m.claudePrompt({ ...finding, front: fr }, filePath(index, run, finding.path), retest)} label="Copy for Claude" className={fr.status === "fixed" ? "" : "primary"} />
+          <span className="act">
+            <CopyBtn
+              btnRef={claudeBtn}
+              text={m.claudePrompt(target, filePath(index, run, target.path), targetRetest)}
+              what="claude"
+              label={target.id === finding.id ? "Copy for Claude" : `Copy ${target.id} for Claude`}
+              primary={target.front.status !== "fixed"}
+              onCopy={onCopy}
+            />
             <kbd className="khint" title="Press c">c</kbd>
           </span>
-          <span ref={retestBtn} className="act" onClick={(e) => (e.target as HTMLElement).closest("button") && setCopied({ id: finding.id, what: "retest" })}>
-            <CopyButton text={retest} label="Copy retest" />
+          <span className="act">
+            <CopyBtn btnRef={retestBtn} text={retest} what="retest" label="Copy retest" onCopy={onCopy} />
             <kbd className="khint" title="Press r">r</kbd>
           </span>
         </span>
@@ -147,18 +182,29 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
       </span>
     </nav>
   );
+  // The next step only after a copy that worked; when the browser refuses, the text to copy by hand (D43).
   const nextStep = (
-    <p className="nextstep" aria-live="polite">
-      {said === "claude" && <>Next: paste it into your Claude Code session. When Claude says the fix is in, copy the retest and run it.</>}
-      {said === "retest" && <>Next: run <span className="mono">{retest}</span> in Claude Code. If it passes, this finding is marked fixed and says so here.</>}
-    </p>
+    <CopyNote copy={said}>
+      {said?.what === "claude" &&
+        (target && target.id !== finding.id ? (
+          <>Next: paste it into your Claude Code session. When Claude says the fix is in, run <span className="mono">{targetRetest}</span>.</>
+        ) : (
+          <>Next: paste it into your Claude Code session. When Claude says the fix is in, copy the retest and run it.</>
+        ))}
+      {said?.what === "retest" && <>Next: run <span className="mono">{retest}</span> in Claude Code. If it passes, this finding is marked fixed and says so here.</>}
+    </CopyNote>
   );
 
+  // The problem's severity, as its card shows it, and this finding's own beside it when they differ (D43).
+  const sev = fr && m.severityOf(problems, { ...finding, front: fr });
   const head = (
-    <section className="fhead">
-      {fr && vp && (
+    <section className={`fhead ${fr?.status === "fixed" ? "fixed" : ""}`}>
+      {fr && vp && sev && (
         <div className="row">
-          <Sev severity={fr.severity} />
+          <span className="sevs">
+            <Sev severity={sev.problem} />
+            {sev.own && <span className="own">this finding: {sev.own}</span>}
+          </span>
           <span className="tag">{fr.kind}</span>
           <span className="mono">{finding.id}</span>
           <span>{fr.scenario} · {vp.label.toLowerCase()} {vp.size} · <span className="mono">{fr.route}</span></span>
@@ -186,11 +232,13 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
     );
   }
   const parsedFinding = { ...finding, front: fr };
+  const past = fr.status === "fixed";
 
   const ea = (
     <div className={`ea ${vp.tall ? "" : "cols"}`}>
       <div className="box expected"><h2><Check />Expected</h2><Html html={finding.sections.Expected} /></div>
-      <div className="box actual"><h2><Cross />Actual</h2><Html html={finding.sections.Actual} /></div>
+      {/* Once fixed, Actual is what was wrong before the fix: retitled and quiet (D43). */}
+      <div className={`box actual ${past ? "past" : ""}`}><h2><Cross />{past ? "Actual, before the fix" : "Actual"}</h2><Html html={finding.sections.Actual} /></div>
     </div>
   );
   const steps = (
@@ -204,8 +252,8 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
       {fr.evidence.length ? (
         fr.evidence.map((e) => (
           <div key={e} className="shot">
-            <a href={evidenceUrl(run.id, e)} target="_blank" rel="noreferrer" style={{ width: vp.tall ? 340 : "100%", maxWidth: "100%" }} title="Open full size in a new tab">
-              <img src={evidenceUrl(run.id, e)} alt={`${m.shotAlt(fr.scenario, fr.viewport, e)} (opens full size in a new tab)`} style={{ width: "100%" }} />
+            <a href={evidenceUrl(run.id, e)} target="_blank" rel="noreferrer" className={vp.tall ? "tall" : "wide"} title="Open full size in a new tab">
+              <img src={evidenceUrl(run.id, e)} alt={`${m.shotAlt(fr.scenario, fr.viewport, e)} (opens full size in a new tab)`} />
             </a>
             <figcaption className="cap"><span title={e}>{m.shotAlt(fr.scenario, fr.viewport, e)}</span><a href={evidenceUrl(run.id, e)} target="_blank" rel="noreferrer">Open full size ↗</a></figcaption>
             <button type="button" className="btn" style={vp.tall ? { alignSelf: "stretch", justifyContent: "center" } : undefined} onClick={() => setLightbox({ run: run.id, evidence: e, finding: finding.id })}>
@@ -260,10 +308,16 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
       <div className="fintro">
         {head}
         <Fixed index={index} run={run} finding={parsedFinding} />
-        <Retests index={index} run={run} finding={finding} />
+        <Retests index={index} run={run} finding={parsedFinding} />
       </div>
       <Attention run={attention} />
-      {vp.tall ? (
+      {narrow ? (
+        <>
+          <section className="repro">{ea}</section>
+          {stage}
+          <section className="repro">{steps}{seen}{hand}</section>
+        </>
+      ) : vp.tall ? (
         <section className="case">
           {stage}
           <div className="repro">{ea}{steps}{seen}{hand}</div>

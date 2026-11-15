@@ -143,12 +143,27 @@ button, select, textarea { font: inherit; color: inherit; }
 .lead { font-size: 18px; line-height: 1.55; color: var(--text2); max-width: 60ch; text-wrap: pretty; }
 .lead a { color: var(--frost); text-decoration: underline; }
 .top { display: flex; flex-direction: column; gap: 20px; }
-/* Jeyna's lead on a run: what to fix first and why (D42) */
-.say { display: flex; gap: 12px; align-items: flex-start; font: 500 20px/1.45 var(--ui); letter-spacing: -.005em; color: var(--text); max-width: 48ch; text-wrap: pretty; }
-.say .link { font-size: 15px; font-weight: 500; white-space: nowrap; }
-.say svg { width: 24px; height: 24px; flex: none; margin-top: 3px; color: var(--frost); }
-.say.fixed { max-width: none; padding: 18px 22px; border-radius: var(--r); background: var(--frost-dim); border: 1px solid rgba(var(--frost-rgb), .3); }
-.say.fixed > span { max-width: 56ch; }
+/* Jeyna speaking (D43): her mark and name over what she reports, the one place the studio says "I". A byline, not a
+   bubble: the words carry the voice. */
+.speaker { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.speaker > .who { display: inline-flex; align-items: center; gap: 8px; font: 600 13px/1 var(--ui); color: var(--text2); }
+.speaker > .who img { width: 20px; height: 20px; flex: none; }
+/* Jeyna's lead on a run: what to fix first and why (D42), the hand-off for it, and on a retest what is still open */
+.say { gap: 10px; align-items: flex-start; }
+.say .line { display: flex; gap: 12px; align-items: flex-start; font: 500 20px/1.45 var(--ui); letter-spacing: -.005em; color: var(--text); max-width: 48ch; text-wrap: pretty; }
+.say .line svg { width: 24px; height: 24px; flex: none; margin-top: 3px; color: var(--frost); }
+.say .leadact { display: flex; flex-direction: column; align-items: flex-start; margin-top: 4px; }
+.say .still { font-size: 15px; color: var(--text2); max-width: 60ch; }
+.say .still .link { white-space: nowrap; }
+.say.fixed { align-self: stretch; padding: 18px 22px; border-radius: var(--r); background: var(--frost-dim); border: 1px solid rgba(var(--frost-rgb), .3); }
+.say.fixed .line { max-width: 56ch; }
+.say.fixed .still { padding-top: 10px; border-top: 1px solid rgba(var(--frost-rgb), .2); }
+/* a hand-off copy: "Copied" takes the label's place without changing the button's width (D43) */
+.btn.copybtn { display: inline-grid; justify-items: center; }
+.copybtn > span { grid-area: 1 / 1; }
+.copybtn > span[data-on="false"] { visibility: hidden; }
+.copynote { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.copynote .byhand { width: 100%; max-width: 75ch; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); color: var(--text); font: 14px/1.5 var(--ui); resize: vertical; }
 /* the run's own summary, two lines and the rest on request */
 .summary { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .summary .lead { font-size: 15px; max-width: 52ch; }
@@ -171,6 +186,10 @@ dl.kv dd a { color: var(--frost); }
 .score.pass .big { color: var(--frost); }
 .score.blocked .big { color: var(--gold); }
 .score.aborted .big { color: var(--meta); } /* grey was 2.3:1 in Day watch */
+/* fixed since (D43): the verdicts stand, quiet; the words say nothing is left */
+.score .what .phrase { font-weight: inherit; }
+.score.resolved .big { color: var(--meta); }
+.score .what .done { font-style: normal; color: var(--frost); }
 
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); font: 500 14px var(--ui); cursor: pointer; white-space: nowrap; }
 .btn:hover { background: rgba(var(--ink-rgb), .05); }
@@ -221,6 +240,10 @@ kbd { font: 500 12px var(--mono); border: 1px solid var(--line2); border-bottom-
 .prob { display: grid; grid-template-columns: 240px minmax(0, 1fr) auto; gap: 28px; align-items: center; padding: 16px 24px 16px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--card-shadow); }
 .prob:hover { border-color: var(--line2); background: var(--panel-hover); }
 .prob.fixed { border-color: rgba(var(--frost-rgb), .35); }
+/* a fixed problem keeps its facts, not its alarm: the severity and the hit squares turn neutral (D43) */
+.prob.fixed .sev { color: var(--meta); }
+.prob.fixed .sev::before { background: var(--grey); }
+.prob.fixed .mini i.on { background: var(--pale); }
 /* The image sits on the frame's box, not in a grid track, so contain resolves: the whole screenshot shows (D42). */
 .prob .thumb { position: relative; height: 150px; border-radius: 10px; background: var(--stage); display: grid; place-items: center; overflow: hidden; }
 .prob .thumb img { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; display: block; }
@@ -247,6 +270,9 @@ kbd { font: 500 12px var(--mono); border: 1px solid var(--line2); border-bottom-
 .h2row .aside { margin-left: auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
 @container (max-width: 960px) { .h2row .aside { margin-left: 0; flex-basis: 100%; } }
 .groups .tools { display: flex; gap: 10px 18px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+.groups .tools .act { display: inline-flex; align-items: center; gap: 7px; }
+.groups .copynote:has(.nextstep:not(:empty)) { margin: -6px 0 16px; }
+.groups .copynote .nextstep:not(:empty) { padding-top: 0; }
 .legend { display: inline-flex; align-items: center; gap: 8px; }
 .legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--clay); flex: none; }
 .groups .seg button::first-letter { text-transform: uppercase; }
@@ -291,19 +317,26 @@ kbd { font: 500 12px var(--mono); border: 1px solid var(--line2); border-bottom-
 .fhead { display: flex; flex-direction: column; gap: 14px; }
 /* fixed: the moment a problem goes away, with the retest that proved it and then against now */
 .fixedstate { display: flex; flex-direction: column; gap: 12px; padding: 18px 22px 20px; border-radius: var(--r); background: var(--frost-dim); border: 1px solid rgba(var(--frost-rgb), .3); }
-.fixedstate h2 { display: flex; align-items: center; gap: 10px; font: 600 20px/1.35 var(--ui); color: var(--text); }
-.fixedstate h2 svg { width: 22px; height: 22px; flex: none; color: var(--frost); }
+.fixedstate h2 { display: flex; align-items: flex-start; gap: 10px; font: 600 20px/1.35 var(--ui); color: var(--text); }
+.fixedstate h2 svg { width: 22px; height: 22px; flex: none; margin-top: 2px; color: var(--frost); }
 .fixedstate p { font-size: 14px; }
 /* on the frost tint, links take the ink colour: frost on frost-dim was 4.4:1 in Day watch, 4.9:1 with the darker frost */
 .fixedstate .link, .say.fixed .link { color: var(--text) !important; }
-.thennow { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 4px; }
-.thennow figure { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.thennow .frame:not(.desk) { height: 260px; }
-.thennow figcaption { font-size: 13px; color: var(--text2); }
-.thennow figcaption b { color: var(--text); font-weight: 600; margin-right: 4px; }
+/* then and now on one stage the width of the banner, switched in place so the difference shows (D43) */
+.thennow { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.tnbar { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.tnbar .cap { font-size: 14px; color: var(--text2); }
+.tnframe { position: relative; display: block; width: 100%; aspect-ratio: var(--ar, 16 / 10); max-height: 72vh; border-radius: 10px; background: var(--stage); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.tnframe.tall { aspect-ratio: auto; height: min(72vh, 720px); }
+.tnframe img { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; display: block; }
+.tnframe img[hidden] { display: none; }
 .retests ol { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .retests li { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; font-size: 14px; }
 .fhead .row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; color: var(--meta); font-size: 14px; }
+.fhead .sevs { display: inline-flex; align-items: center; gap: 10px; }
+.fhead .own { font-size: 13px; color: var(--meta); }
+.fhead.fixed .sev { color: var(--meta); }
+.fhead.fixed .sev::before { background: var(--grey); }
 .case { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 40px; align-items: start; }
 .stage { background: var(--stage); border-radius: 18px; padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 14px; position: sticky; top: 96px; margin: 0;
   background-image: radial-gradient(rgba(var(--frost-rgb), .07) 1px, transparent 1px); background-size: 18px 18px; }
@@ -311,6 +344,10 @@ kbd { font: 500 12px var(--mono); border: 1px solid var(--line2); border-bottom-
 .stage .cap { font: 500 12px var(--mono); color: var(--text2); display: flex; gap: 12px; width: 100%; justify-content: space-between; flex-wrap: wrap; }
 .stage.wide { position: static; padding: 36px; }
 .stage .shot { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+.stage .shot a { max-width: 100%; }
+.stage .shot a.tall { width: 340px; }
+.stage .shot a.wide { width: 100%; }
+.stage .shot a img { width: 100%; }
 .stage .shot + .shot { padding-top: 14px; border-top: 1px dashed var(--line2); }
 
 /* repro: the hero of a finding */
@@ -325,6 +362,10 @@ kbd { font: 500 12px var(--mono); border: 1px solid var(--line2); border-bottom-
 .box.expected h2 { color: var(--frost); }
 .box.actual { background: var(--clay-dim); border: 1px solid rgba(var(--clay-rgb), .35); }
 .box.actual h2 { color: var(--clay); }
+/* once fixed: what was wrong before the fix, quiet */
+.box.actual.past { background: transparent; border-color: var(--line2); }
+.box.actual.past h2 { color: var(--meta); }
+.box.actual.past .prose, .box.actual.past p { color: var(--text2); }
 .box h2 svg { width: 18px; height: 18px; }
 .prose code { font-family: var(--mono); font-size: .88em; }
 .prose a { color: var(--frost); text-decoration: underline; }
@@ -525,6 +566,9 @@ dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2p
   .cell .lbl { display: block; font: 500 12px var(--mono); color: var(--meta); }
   .case, .item, .board, .ea.cols, .lower { grid-template-columns: minmax(0, 1fr); }
   .stage { position: static; }
+  /* the capture after Expected and Actual, at most half the window tall; Open full size shows it whole (D43) */
+  .stage .shot a, .stage .shot a.tall, .stage .shot a.wide { width: auto; }
+  .stage .shot a img { width: auto; max-width: 100%; max-height: 50vh; }
   .cards, .keys { grid-template-columns: minmax(0, 1fr); }
   .board.list { grid-template-columns: minmax(0, 1fr); }
   /* phone width: the steps read down, as beside phone evidence */
@@ -544,6 +588,9 @@ dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2p
 .strip a[aria-current] .when { color: var(--frost); }
 .strip .flow { font-size: 12px; color: var(--meta); grid-column: 1; }
 .strip .pips, .strip .pipbar { grid-row: 1 / 3; grid-column: 2; align-self: center; }
+/* the same row as the sidebar's (D43): a retest tagged, an aborted run dimmed */
+.strip .tag { margin-left: 8px; font-size: 12px; padding: 0 6px; vertical-align: 1px; }
+.strip a.aborted .pips, .strip a.aborted .pipbar { opacity: .3; }
 @media (max-width: 1360px) {
   .fnav .acts { order: 3; flex-basis: 100%; }
 }
@@ -554,7 +601,6 @@ dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2p
   .nextbtn .nt { display: none; }
   .fnav .back { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
   .fnav .grow { display: none; }
-  .thennow { grid-template-columns: minmax(0, 1fr); }
   .say { font-size: 18px; }
   .prob { grid-template-columns: minmax(0, 1fr); }
   .prob .thumb { grid-row: auto; min-height: 0; height: 140px; }
