@@ -1,44 +1,43 @@
-// Studio · Feedback (D36): the board of every item in three columns (To do, Claude did it, Closed) as tiles or a list,
-// with the prompt to hand Claude; and one item's page, where the developer edits the text while it is open, reads
-// Claude's note, checks the work and marks it done (with an undo, D42), or lets it go.
-import { Link, useBlocker, useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+// Studio · Feedback (D36): the board of every item in three columns (Waiting on Claude, Check Claude's change, Closed)
+// as tiles or a list, with the prompt to hand Claude; and one item's page, where the developer edits the text while it
+// is open, reads Claude's note, checks the work and marks it done (with an undo, D42) or sends it back, or lets it go.
+import { Link, useBlocker, useLocation, useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { FeedbackItem, FeedbackStatus } from "../../feedback.js";
+import { useLinger } from "../overlay/linger.js";
 import * as m from "../model.js";
 import type { StudioIndex } from "../types.js";
 import { captureUrl, feedbackApi, Flipbook, prompt } from "./capture.js";
-import { yourTurn } from "./derive.js";
+import { nextToCheck, STATE, turn } from "./derive.js";
 import { evidenceUrl } from "./run.js";
 import { CopyButton, useMedia, Vacant } from "./ui.js";
 
 type Column = "todo" | "processed" | "closed";
-// A broken item always shows, in To do, so it gets fixed.
+// A broken item always shows, under Waiting on Claude, so it gets fixed.
 const columnOf = (i: FeedbackItem): Column =>
   !i.front || i.front.status === "open" ? "todo" : i.front.status === "processed" ? "processed" : "closed";
-const COLUMNS: { key: Column; title: string; small: string; empty: string; said: string }[] = [
-  { key: "todo", title: "To do", small: "newest first", empty: "Nothing to do", said: "What you snap or record lands here for Claude." },
-  { key: "processed", title: "Claude did it", small: "your turn", empty: "Nothing to check", said: "Items land here once Claude has worked on them. You check each one and mark it done." },
-  { key: "closed", title: "Closed", small: "done or won't fix", empty: "Nothing closed", said: "Items you mark done, or won't fix, end up here." },
+const COLUMNS: { key: Column; title: string; small?: string; empty: string; said: string }[] = [
+  { key: "todo", title: STATE.open, small: "newest first", empty: "Nothing waits on Claude", said: "What you snap or record lands here. Hand it to Claude with the command above." },
+  { key: "processed", title: STATE.processed, empty: "Nothing to check", said: "Items land here once Claude has worked on them. Check each change in your app, then mark it done." },
+  { key: "closed", title: STATE.closed, small: "done or won't fix", empty: "Nothing closed", said: "Items you mark done, or won't fix, end up here." },
 ];
+const titleOf = (c: Column) => COLUMNS.find((x) => x.key === c)!.title;
 // Beside a terminal (under 900 px) the developer's own column comes first (D42).
 const NARROW = "(max-width: 900px)";
 const NARROW_ORDER = [COLUMNS[1], COLUMNS[0], COLUMNS[2]];
 const newestFirst = (items: FeedbackItem[]) => [...items].reverse();
 const when = (iso: string) => `${m.day(iso)}, ${m.hm(iso)}`;
 const statusWord = (s: FeedbackStatus) => (s === "wontfix" ? "won't fix" : s);
-// fetch's own words for a sidecar that is gone are "Failed to fetch"; say what happened and what to do.
-const reason = (e: unknown) =>
-  e instanceof TypeError ? "I could not reach the studio sidecar. Run /jeyna:studio again, then retry." : (e as Error).message;
+// feedbackApi's errors already say what happened and what to do (D42).
+const reason = (e: unknown) => (e as Error).message;
 
-// "Checked: done" confirms with an undo for a while: the toast holds the ids, and Undo puts them back to processed,
-// Claude's note kept (D42). Module state, so the toast outlives a move between the board and an item.
-let lastDone: { ids: string[]; error?: string } | null = null;
-let doneTimer: ReturnType<typeof setTimeout> | undefined;
+// Mark done confirms with an undo: the toast holds the ids, and Undo puts them back under Check Claude's change, Claude's
+// note kept (D42). Module state, rendered once in the shell, so the toast outlives the move to the next item. `next`
+// says where an item page went after it: the next change to check, or null for the board (D43).
+let lastDone: { ids: string[]; next?: string | null; error?: string } | null = null;
 const doneSubs = new Set<() => void>();
 function setDone(next: typeof lastDone) {
   lastDone = next;
-  clearTimeout(doneTimer);
-  if (next && !next.error) doneTimer = setTimeout(() => setDone(null), 10_000);
   for (const s of doneSubs) s();
 }
 const useDone = () =>
@@ -49,25 +48,52 @@ const useDone = () =>
     },
     () => lastDone,
   );
-async function markDone(ids: string[]) {
+async function markDone(ids: string[], next?: string | null) {
   for (const id of ids) await feedbackApi("PATCH", id, { status: "done" });
-  setDone({ ids });
+  setDone({ ids, next });
 }
 
-function DoneToast() {
+// Where the focus goes when the toast leaves while holding it: the next thing to do on the page under it. The item's
+// Mark done, else the first tile's, else the page heading (D43).
+function settle() {
+  const main = document.getElementById("main");
+  const to = main?.querySelector<HTMLElement>(".fbar .acts .btn.primary") ?? main?.querySelector<HTMLElement>(".fb .act .btn") ?? main?.querySelector<HTMLElement>("h1");
+  if (to?.tagName === "H1") to.setAttribute("tabindex", "-1");
+  to?.focus();
+}
+
+// The save toast's behaviour (D42, useLinger): Undo takes the focus, the toast stays while it holds the focus or the
+// pointer and goes 10 s after both leave; Esc dismisses it.
+export function DoneToast() {
   const done = useDone();
+  const navigate = useNavigate();
+  const onItem = useLocation({ select: (l) => l.pathname.startsWith("/feedback/") });
+  const box = useRef<HTMLDivElement>(null);
+  const said = useId();
+  const leave = () => {
+    const held = !!box.current?.contains(document.activeElement);
+    setDone(null);
+    if (held) requestAnimationFrame(settle);
+  };
+  const { props, dismiss } = useLinger(box, 10_000, leave, done);
   if (!done) return null;
-  const what = done.ids.length === 1 ? `${done.ids[0]} is done.` : `${done.ids.length} items are done.`;
+  const what = done.ids.length === 1 ? `${done.ids[0]} marked done.` : `${done.ids.length} items marked done.`;
+  const then = done.next ? ` Now showing ${done.next}, the next change to check.` : done.next === null ? " Nothing else to check, so you are back on the board." : "";
+  // Undo on an item page goes back to the item, to check it again; on the board the focus goes to the first Mark done.
   const undo = () =>
     Promise.all(done.ids.map((id) => feedbackApi("PATCH", id, { status: "processed" }))).then(
-      () => setDone(null),
+      () => {
+        setDone(null);
+        if (onItem && done.ids.length === 1) navigate({ to: "/feedback/$feedbackId", params: { feedbackId: done.ids[0] } });
+        else requestAnimationFrame(settle);
+      },
       (e) => setDone({ ...done, error: reason(e) }),
     );
   return (
-    <div className="toast" role="status">
-      <span>{done.error ?? what}</span>
-      <button type="button" className="btn" onClick={undo}>Undo</button>
-      <button type="button" className="btn ghost" aria-label="Dismiss" onClick={() => setDone(null)}>Dismiss</button>
+    <div className="toast" role="status" ref={box} {...props}>
+      <span id={said} className="msg">{done.error ?? what + then}</span>
+      <button type="button" className="btn" onClick={undo} aria-describedby={said}>Undo</button>
+      <button type="button" className="btn ghost" aria-label="Dismiss" onClick={dismiss}>×</button>
     </div>
   );
 }
@@ -109,7 +135,7 @@ function Card({ item, row }: { item: FeedbackItem; row?: boolean }) {
       {f?.status === "processed" && (
         <div className="act">
           <button type="button" className="btn" onClick={() => (setError(""), markDone([item.id]).catch((e) => setError(reason(e))))}>
-            Checked: done
+            Mark done
           </button>
           {error && <p className="error" role="alert">{error}</p>}
         </div>
@@ -126,11 +152,11 @@ function Col({ col, items, list }: { col: (typeof COLUMNS)[number]; items: Feedb
   return (
     <div className={`col ${col.key}`}>
       <header>
-        <span className="px">{items.length}</span><h2>{col.title}</h2><small>{col.small}</small>
+        <span className="px">{items.length}</span><h2>{col.title}</h2>{col.small && <small>{col.small}</small>}
       </header>
       {col.key === "processed" && items.length > 1 && (
         <button type="button" className="btn allchecked" onClick={() => (setError(""), markDone(items.map((i) => i.id)).catch((e) => setError(reason(e))))}>
-          All {items.length} checked: done
+          Mark all {items.length} done
         </button>
       )}
       {error && <p className="error" role="alert">{error}</p>}
@@ -146,15 +172,6 @@ function Col({ col, items, list }: { col: (typeof COLUMNS)[number]; items: Feedb
       )}
     </div>
   );
-}
-
-// Who each item waits on, in a sentence: the developer's turn first.
-function turn(items: FeedbackItem[]) {
-  const broken = items.filter((i) => !i.front).length;
-  const check = yourTurn(items) - broken;
-  const claude = items.filter((i) => i.front?.status === "open").length;
-  const yours = [check && `${m.plural(check, "item")} ${check === 1 ? "waits" : "wait"} for your check`, broken && `${m.plural(broken, "file")} ${broken === 1 ? "does" : "do"} not parse; fix or delete ${broken === 1 ? "it" : "them"}`].filter(Boolean);
-  return `${yours.length ? yours.join(", and ") : "Nothing waits on you"}. ${claude ? `${claude} ${claude === 1 ? "waits" : "wait"} on Claude.` : "Nothing waits on Claude."}`;
 }
 
 export function FeedbackListScreen({ index }: { index: StudioIndex }) {
@@ -195,7 +212,6 @@ export function FeedbackListScreen({ index }: { index: StudioIndex }) {
           </p>
           <p>Then hand it to Claude with <span className="mono">{prompt()}</span>.</p>
         </Vacant>
-        <DoneToast />
       </>
     );
   }
@@ -211,6 +227,7 @@ export function FeedbackListScreen({ index }: { index: StudioIndex }) {
           <CopyButton text={prompt()} label="Copy prompt" className={claude ? "primary big" : "big"} />
           <span className="meta"><span className="mono">/jeyna:feedback-next</span> takes only the oldest</span>
           <span className="grow" />
+          <span className="meta khint"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> opens</span>
           <div className="seg" role="group" aria-label="View">
             <button type="button" aria-pressed={!list} onClick={() => setView("tiles")}>Tiles</button>
             <button type="button" aria-pressed={list} onClick={() => setView("list")}>List</button>
@@ -220,18 +237,35 @@ export function FeedbackListScreen({ index }: { index: StudioIndex }) {
       <section ref={board} className={`board ${list ? "list" : ""}`} aria-label="Feedback items">
         {(narrow ? NARROW_ORDER : COLUMNS).map((c) => <Col key={c.key} col={c} items={items.filter((i) => columnOf(i) === c.key)} list={list} />)}
       </section>
-      <DoneToast />
     </>
   );
 }
 
-const STEPS = ["To do", "Claude did it", "Done"];
 const EXPLAIN: Record<FeedbackStatus, string> = {
-  open: 'Paste the command in Claude Code. Claude moves the item to "Claude did it"; then you check it and mark it done.',
-  processed: "Check the change in your app. If it is right, mark it done; if not, reopen it from ⋯ for another pass.",
-  done: "You marked this done. Reopen it if the problem comes back.",
-  wontfix: "You let this one go. Reopen it to hand it to Claude again.",
+  open: `Copy the command and paste it in Claude Code. When Claude has made the change, this item moves to ${STATE.processed}.`,
+  processed: "Check the change in your app. If it is right, mark it done. If not, send it back to Claude for another pass.",
+  done: `${STATE.closed}: you marked this done. Reopen it if the problem comes back.`,
+  wontfix: `${STATE.closed}: you let this one go. Reopen it to hand it to Claude again.`,
 };
+
+// The item's place, in the column names: a won't-fix item never reached Check Claude's change, so it skips that step.
+function Steps({ status }: { status: FeedbackStatus }) {
+  const steps: string[] = status === "wontfix" ? [STATE.open, `${STATE.closed}: won't fix`] : [STATE.open, STATE.processed, STATE.closed];
+  const on = status === "open" ? 0 : status === "processed" ? 1 : steps.length - 1;
+  return (
+    <div className="steps3" role="group" aria-label={`Status: ${steps[on]}`}>
+      {steps.map((w, n) => (
+        <span key={w}>{/* a bar and the step after it wrap together */}
+          {n > 0 && <span className="bar" />}
+          <span className={n === on ? "on" : ""} aria-current={n === on ? "step" : undefined}>
+            <span className="dot">{n + 1}</span>
+            {w}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export function FeedbackScreen({ index, item }: { index: StudioIndex; item: FeedbackItem }) {
   const navigate = useNavigate();
@@ -240,6 +274,7 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
   const [error, setError] = useState("");
   const [source, setSource] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
+  const busy = useRef(false);
   useEffect(() => setText(item.text), [item.text]);
 
   // An unsaved edit to the text holds every way off the page (links, j / k, Esc, a reload) until the developer agrees.
@@ -253,6 +288,30 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
   const next = peers[at + 1];
   const go = (i?: FeedbackItem) => i && navigate({ to: "/feedback/$feedbackId", params: { feedbackId: i.id } });
 
+  const act = (f: () => Promise<unknown>) => () => {
+    setError("");
+    f().catch((e) => setError(reason(e)));
+  };
+  const status = (s: FeedbackStatus) => act(() => feedbackApi("PATCH", item.id, { status: s }));
+  // Mark done, then on to the next change to check, or back to the board when none is left; the toast says which (D43).
+  const done = act(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const n = nextToCheck(index.feedback, item.id);
+      await markDone([item.id], n?.id ?? null);
+      if (n) navigate({ to: "/feedback/$feedbackId", params: { feedbackId: n.id } });
+      else navigate({ to: "/feedback" });
+    } finally {
+      busy.current = false;
+    }
+  });
+  const remove = act(async () => {
+    if (!confirm(`Delete ${item.id} and its capture? This cannot be undone.`)) return;
+    await feedbackApi("DELETE", item.id);
+    navigate({ to: "/feedback" });
+  });
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -262,6 +321,7 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
         menu.current.querySelector("summary")?.focus();
       } else if (e.key === "j" && next) go(next);
       else if (e.key === "k" && prev) go(prev);
+      else if (e.key === "d" && fr?.status === "processed") done();
       else if (e.key === "Escape") navigate({ to: "/feedback" });
       else return;
       e.preventDefault();
@@ -276,42 +336,58 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
     };
   });
 
-  const act = (f: () => Promise<unknown>) => () => {
-    setError("");
-    f().catch((e) => setError(reason(e)));
-  };
-  const status = (s: FeedbackStatus) => act(() => feedbackApi("PATCH", item.id, { status: s }));
-  const remove = act(async () => {
-    if (!confirm(`Delete ${item.id} and its capture? This cannot be undone.`)) return;
-    await feedbackApi("DELETE", item.id);
-    navigate({ to: "/feedback" });
-  });
-  const step = !fr ? -1 : fr.status === "open" ? 0 : fr.status === "processed" ? 1 : 2;
-  const colWord = col === "todo" ? "to do" : col === "processed" ? "to check" : "closed";
   // Where to see Claude's change: the page the snap was taken on, else the app (feedback on evidence has no page).
   const where = fr?.url ?? index.app?.url;
   const route = fr?.url && index.app && fr.url.startsWith(index.app.url) ? fr.url.slice(index.app.url.replace(/\/$/, "").length) || "/" : fr?.url;
+  const title = (
+    <h1 className="fbtitle">
+      <span className="sr">{item.id}: </span>
+      {item.text.split("\n")[0] || item.id}
+    </h1>
+  );
 
   return (
     <>
-      <h1 className="sr">{item.id}: {item.text.split("\n")[0] || "feedback"}</h1>
-      <nav className="fnav" aria-label="Feedback navigation">
-        <Link to="/feedback" className="back">← Feedback</Link>
-        <span className="grow" />
-        <span className="meta">{at + 1} of {peers.length} {colWord}</span>
-        <button type="button" className="btn" aria-label="Previous (k)" aria-disabled={!prev} onClick={() => go(prev)}>↑</button>
-        <button type="button" className="btn" aria-label="Next (j)" aria-disabled={!next} onClick={() => go(next)}>↓</button>
-        <details ref={menu} className="menu" onClick={(e) => e.target instanceof HTMLButtonElement && e.currentTarget.removeAttribute("open")}>
-          <summary className="btn ghost" aria-label="More: won't fix, delete, source">⋯</summary>
-          <div className="pop">
-            {fr?.status === "processed" && <button type="button" onClick={status("open")}>Reopen</button>}
-            {fr && (fr.status === "open" || fr.status === "processed") && <button type="button" onClick={status("wontfix")}>Won't fix</button>}
-            <button type="button" onClick={() => setSource(!source)}>{source ? "Hide source" : "View source"}</button>
-            <button type="button" className="danger" onClick={remove}>Delete</button>
-          </div>
-        </details>
-      </nav>
+      {/* The bar, kept in view like a finding's (D42): back, the item's actions, its place in the column, ⋯ (D43). */}
+      <div className="fbar">
+        <nav className="fnav" aria-label="Feedback navigation">
+          <Link to="/feedback" className="back">← Feedback</Link>
+          <span className="grow" />
+          {fr && (
+            <span className="acts">
+              {fr.status === "open" && <CopyButton text={prompt(item.id)} label={`Copy ${prompt(item.id)}`} className="primary" />}
+              {fr.status === "processed" && (
+                <>
+                  <span className="act">
+                    <button type="button" className="btn primary" onClick={done} aria-keyshortcuts="d">Mark done</button>
+                    <kbd className="khint" title="Press d">d</kbd>
+                  </span>
+                  <button type="button" className="btn" onClick={status("open")}>Send back to Claude</button>
+                </>
+              )}
+              {(fr.status === "done" || fr.status === "wontfix") && <button type="button" className="btn primary" onClick={status("open")}>Reopen</button>}
+              {fr.status === "done" && <button type="button" className="btn" onClick={status("processed")}>Check it again</button>}
+            </span>
+          )}
+          <span className="pager">
+            {/* at phone width the stepper under the bar names the column */}
+            <span className="meta">{at + 1} of {peers.length}<span className="pl"> · {titleOf(col)}</span></span>
+            <button type="button" className="btn" aria-label="Previous (k)" aria-disabled={!prev} onClick={() => go(prev)}>↑</button>
+            <button type="button" className="btn" aria-label="Next (j)" aria-disabled={!next} onClick={() => go(next)}>↓</button>
+          </span>
+          <details ref={menu} className="menu" onClick={(e) => e.target instanceof HTMLButtonElement && e.currentTarget.removeAttribute("open")}>
+            <summary className="btn ghost" aria-label="More: won't fix, delete, source">⋯</summary>
+            <div className="pop">
+              {fr && (fr.status === "open" || fr.status === "processed") && <button type="button" onClick={status("wontfix")}>Won't fix</button>}
+              <button type="button" onClick={() => setSource(!source)}>{source ? "Hide source" : "View source"}</button>
+              <button type="button" className="danger" onClick={remove}>Delete</button>
+            </div>
+          </details>
+        </nav>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
 
+      {!fr && title}
       {!!item.errors.length && (
         <section className="attention" aria-label="Needs attention">
           <h2>Needs attention <span>.jeyna/feedback/{item.path}</span></h2>
@@ -319,34 +395,27 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
         </section>
       )}
 
+      {/* The words first, the capture after: under 900 px the page reads title and state, Claude's change, the text,
+          then the capture capped at half the window (D43). Above, the capture is the left column. */}
       {fr && (
         <section className="item">
-          <figure className="stage">
-            {fr.capture === "recording" ? <Flipbook frames={fr.frames} alt={item.id} /> : <img src={captureUrl(fr.frames[0].file)} alt={`Capture of ${item.id}`} />}
-          </figure>
           <div className="side2">
-            <div className="steps3" aria-label={`Status: ${statusWord(fr.status)}`}>
-              {STEPS.map((w, n) => (
-                <span key={w} style={{ display: "contents" }}>
-                  {n > 0 && <span className="bar" />}
-                  <span className={n === step ? "on" : ""} aria-current={n === step ? "step" : undefined}>
-                    <span className="dot">{n + 1}</span>
-                    {n === 2 && fr.status === "wontfix" ? "Won't fix" : w}
-                  </span>
-                </span>
-              ))}
-            </div>
-            <div className="mono meta">
-              {item.id} · {fr.capture} ·{" "}
-              {fr.source === "live" ? (
-                <span title={fr.url}>Live</span>
-              ) : fr.finding ? (
-                <Link to="/runs/$runId/findings/$findingId" params={{ runId: fr.run!, findingId: fr.finding }} className="link">{fr.finding}</Link>
-              ) : (
-                <a href={evidenceUrl(fr.run!, fr.evidence!)} className="link">{fr.evidence}</a>
-              )}{" "}
-              · {when(fr.created)}
-            </div>
+            <header className="fbhead">
+              {title}
+              <Steps status={fr.status} />
+              <p className="meta">{EXPLAIN[fr.status]}</p>
+              <div className="mono meta">
+                {item.id} · {fr.capture} ·{" "}
+                {fr.source === "live" ? (
+                  <span title={fr.url}>Live</span>
+                ) : fr.finding ? (
+                  <Link to="/runs/$runId/findings/$findingId" params={{ runId: fr.run!, findingId: fr.finding }} className="link">{fr.finding}</Link>
+                ) : (
+                  <a href={evidenceUrl(fr.run!, fr.evidence!)} className="link">{fr.evidence}</a>
+                )}{" "}
+                · {when(fr.created)}
+              </div>
+            </header>
             {(fr.status === "processed" || fr.status === "done") && (
               <section className="claude" aria-labelledby="claude-h">
                 <h2 id="claude-h">What Claude changed</h2>
@@ -361,23 +430,34 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
             <form className="fbnote" onSubmit={(e) => (e.preventDefault(), act(() => feedbackApi("PATCH", item.id, { text }))())}>
               <label htmlFor="fbtext">What should change</label>
               <textarea id="fbtext" value={text} readOnly={fr.status !== "open"} onChange={(e) => setText(e.target.value)} />
-              <div className="actions">
-                {fr.status === "open" && <CopyButton text={prompt(item.id)} label={`Copy ${prompt(item.id)}`} className="primary big" />}
-                {fr.status === "processed" && <button type="button" className="btn primary big" onClick={act(() => markDone([item.id]))}>Checked: done</button>}
-                {fr.status === "done" && <button type="button" className="btn big" onClick={status("processed")}>Back to Claude did it</button>}
-                {(fr.status === "done" || fr.status === "wontfix") && <button type="button" className="btn big" onClick={status("open")}>Reopen</button>}
-                {fr.status === "open" && <button type="submit" className="btn big" disabled={!dirty || !text.trim()}>Save text</button>}
-              </div>
-              {dirty && <p className="meta" role="status">The text has changes you have not saved.</p>}
+              {fr.status === "open" && (
+                <div className="actions">
+                  <button type="submit" className="btn" disabled={!dirty || !text.trim()}>Save text</button>
+                  {dirty && <p className="meta" role="status">The text has changes you have not saved.</p>}
+                </div>
+              )}
             </form>
-            <p className="meta">{EXPLAIN[fr.status]}</p>
-            {error && <p className="error" role="alert">{error}</p>}
           </div>
+          <figure className="stage">
+            {fr.capture === "recording" ? (
+              <Flipbook frames={fr.frames} alt={item.id} />
+            ) : (
+              <>
+                <a href={captureUrl(fr.frames[0].file)} target="_blank" rel="noreferrer" title="Open full size in a new tab">
+                  <img src={captureUrl(fr.frames[0].file)} alt={`Capture of ${item.id} (opens full size in a new tab)`} />
+                </a>
+                <figcaption className="cap"><span>snap</span><a href={captureUrl(fr.frames[0].file)} target="_blank" rel="noreferrer">Open full size ↗</a></figcaption>
+              </>
+            )}
+          </figure>
         </section>
       )}
-      {!fr && error && <p className="error" role="alert">{error}</p>}
       {(source || !fr) && <pre className="source">{item.source}</pre>}
-      <DoneToast />
+      <footer className="meta keysfoot khint">
+        {fr?.status === "processed" && <span><kbd>d</kbd> mark done</span>}
+        <span><kbd>j</kbd> <kbd>k</kbd> next, previous in {titleOf(col)}</span>
+        <span><kbd>Esc</kbd> back to Feedback</span>
+      </footer>
     </>
   );
 }
