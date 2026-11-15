@@ -7,10 +7,10 @@ import type { FeedbackItem, FeedbackStatus } from "../../feedback.js";
 import { useLinger } from "../overlay/linger.js";
 import * as m from "../model.js";
 import type { StudioIndex } from "../types.js";
-import { captureUrl, feedbackApi, Flipbook, prompt } from "./capture.js";
+import { captureUrl, feedbackApi, Flipbook, PASTE, prompt } from "./capture.js";
 import { nextToCheck, STATE, turn } from "./derive.js";
 import { evidenceUrl } from "./run.js";
-import { CopyButton, useMedia, Vacant } from "./ui.js";
+import { type Copy, CopyButton, CopyNote, useMedia, Vacant } from "./ui.js";
 
 type Column = "todo" | "processed" | "closed";
 // A broken item always shows, under Waiting on Claude, so it gets fixed.
@@ -224,7 +224,7 @@ export function FeedbackListScreen({ index }: { index: StudioIndex }) {
         <p className="turn" role="status">{turn(items)}</p>
         <div className="prompt">
           <code>{prompt()}</code>
-          <CopyButton text={prompt()} label="Copy prompt" className={claude ? "primary big" : "big"} />
+          <CopyButton text={prompt()} label="Copy prompt" className={claude ? "primary big" : "big"} next={PASTE} />
           <span className="meta"><span className="mono">/jeyna:feedback-next</span> takes only the oldest</span>
           <span className="grow" />
           <span className="meta khint"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> opens</span>
@@ -273,6 +273,7 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
   const [text, setText] = useState(item.text);
   const [error, setError] = useState("");
   const [source, setSource] = useState(false);
+  const [copied, setCopied] = useState<Copy>();
   const menu = useRef<HTMLDetailsElement>(null);
   const busy = useRef(false);
   useEffect(() => setText(item.text), [item.text]);
@@ -280,6 +281,15 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
   // An unsaved edit to the text holds every way off the page (links, j / k, Esc, a reload) until the developer agrees.
   const dirty = fr?.status === "open" && text.trim() !== item.text.trim();
   useBlocker({ shouldBlockFn: () => !confirm(`Leave ${item.id} without saving? Your edit to the text is lost.`), disabled: !dirty, enableBeforeUnload: dirty });
+
+  // A status change swaps the bar's buttons, and the one pressed goes with them: put the focus on the item's next
+  // action rather than leave it on the page body (D43).
+  const was = useRef(fr?.status);
+  useEffect(() => {
+    if (was.current === fr?.status) return;
+    was.current = fr?.status;
+    if (document.activeElement === document.body) requestAnimationFrame(settle);
+  }, [fr?.status]);
 
   const col = columnOf(item);
   const peers = newestFirst(index.feedback).filter((i) => columnOf(i) === col);
@@ -355,7 +365,7 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
           <span className="grow" />
           {fr && (
             <span className="acts">
-              {fr.status === "open" && <CopyButton text={prompt(item.id)} label={`Copy ${prompt(item.id)}`} className="primary" />}
+              {fr.status === "open" && <CopyButton text={prompt(item.id)} label={`Copy ${prompt(item.id)}`} className="primary" onCopy={setCopied} />}
               {fr.status === "processed" && (
                 <>
                   <span className="act">
@@ -384,6 +394,7 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
             </div>
           </details>
         </nav>
+        {fr?.status === "open" && <CopyNote copy={copied}>{PASTE}</CopyNote>}
         {error && <p className="error" role="alert">{error}</p>}
       </div>
 

@@ -12,6 +12,8 @@ import { CopyButton } from "./ui.js";
 
 export const captureUrl = (file: string) => `/feedback-files/${encodeURIComponent(file)}`;
 export const prompt = (id?: string) => (id ? `/jeyna:feedback ${id}` : "/jeyna:feedback");
+// What a copy of that command that worked is followed by.
+export const PASTE = "Next: paste it into your Claude Code session.";
 
 // A write to the sidecar. The studio's own page is the only origin it accepts writes from; fetch sends Origin itself.
 // Its errors say what happened and what to do (D42): the browser's own fetch message ("Failed to fetch") never shows.
@@ -136,7 +138,7 @@ export function SavedToast({ id, onDone }: { id: string; onDone: () => void }) {
     <div className="toast" role="status" ref={box} {...props}>
       <span>Saved <Link to="/feedback/$feedbackId" params={{ feedbackId: id }}>{id}</Link></span>
       <code>{prompt(id)}</code>
-      <CopyButton text={prompt(id)} label="Copy prompt" ariaLabel={`Copy prompt for ${id}`} />
+      <CopyButton text={prompt(id)} label="Copy prompt" ariaLabel={`Copy prompt for ${id}`} next={PASTE} />
       <button type="button" className="btn ghost" aria-label="Dismiss" onClick={dismiss}>×</button>
     </div>
   );

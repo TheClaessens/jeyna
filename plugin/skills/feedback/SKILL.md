@@ -38,7 +38,7 @@ When you have made the change the developer asked for:
 1. Run the project's own checks (typecheck, tests, linter) if it has them, and fix what you broke.
 2. `update_status` with `id`, `status: processed` and a one-line `note` of what changed.
 3. Tell the developer what changed and how to see it: their app, or the Live page of the studio. For feedback on evidence, mention they can replay the finding with `/jeyna:playtest PT-…` (the finding's id).
-4. Ask whether it is OK. On an explicit yes, `update_status` with `status: done`. Otherwise keep working on it; it stays `processed` meanwhile, and the developer can reopen it in the studio.
+4. Ask whether it is OK. On an explicit yes, `update_status` with `status: done`. Otherwise keep working on it; it stays `processed` meanwhile, and the developer can press "Send back to Claude" on it in the studio.
 
 ## 4. The next one
 

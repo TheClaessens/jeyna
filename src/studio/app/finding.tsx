@@ -9,9 +9,9 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import * as m from "../model.js";
 import type { StudioFinding, StudioIndex, StudioRun } from "../types.js";
 import { EvidenceLightbox, SavedToast } from "./capture.js";
-import { Attention, type Copy, CopyBtn, CopyNote, evidenceUrl, filePath, rememberFinding } from "./run.js";
+import { Attention, evidenceUrl, filePath, rememberFinding } from "./run.js";
 import { Speaker } from "./speaker.js";
-import { Check, Cross, Sev, useMedia, V } from "./ui.js";
+import { Check, type Copy, CopyButton, CopyNote, Cross, Sev, useMedia, V } from "./ui.js";
 
 const Html = ({ html, className = "" }: { html?: string; className?: string }) => (
   <div className={`prose ${className}`} dangerouslySetInnerHTML={{ __html: html ?? "" }} />
@@ -157,18 +157,18 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
       {target && targetRetest && (
         <span className="acts">
           <span className="act">
-            <CopyBtn
+            <CopyButton
               btnRef={claudeBtn}
               text={m.claudePrompt(target, filePath(index, run, target.path), targetRetest)}
               what="claude"
               label={target.id === finding.id ? "Copy for Claude" : `Copy ${target.id} for Claude`}
-              primary={target.front.status !== "fixed"}
+              className={target.front.status !== "fixed" ? "primary" : ""}
               onCopy={onCopy}
             />
             <kbd className="khint" title="Press c">c</kbd>
           </span>
           <span className="act">
-            <CopyBtn btnRef={retestBtn} text={retest} what="retest" label="Copy retest" onCopy={onCopy} />
+            <CopyButton btnRef={retestBtn} text={retest} what="retest" label="Copy retest" onCopy={onCopy} />
             <kbd className="khint" title="Press r">r</kbd>
           </span>
         </span>

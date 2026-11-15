@@ -2,55 +2,16 @@
 // first and why), the run's own summary, what changed since the run before, the open problems (findings with their
 // duplicates folded in), the fixed ones, and the cases as a contact sheet of their last screenshots.
 import { Link } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as m from "../model.js";
 import type { StudioIndex, StudioRun } from "../types.js";
 import { Speaker } from "./speaker.js";
 import { useNow } from "./store.js";
-import { Check, Pips, Sev, V } from "./ui.js";
+import { Check, type Copy, CopyButton, CopyNote, Pips, Sev, V } from "./ui.js";
 
 export const evidenceUrl = (runId: string, file: string) => `/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(file)}`;
 export const filePath = (index: StudioIndex, run: StudioRun, path: string) => m.findingPath(index.root, run.id, path);
 
-// A hand-off copy (D43). The button says "Copied" in place without changing width; the note under it gives the next
-// step only after a copy that worked, and when the browser refuses, the text to copy by hand, already selected.
-export type Copy = { what: string; ok: boolean; text: string };
-export function CopyBtn({ text, what, label, primary, onCopy, btnRef }: { text: string; what: string; label: string; primary?: boolean; onCopy: (c: Copy) => void; btnRef?: Ref<HTMLButtonElement> }) {
-  const [flash, setFlash] = useState(false);
-  const click = () => {
-    const done = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("no clipboard"));
-    done.then(
-      () => {
-        setFlash(true);
-        setTimeout(() => setFlash(false), 1200);
-        onCopy({ what, ok: true, text });
-      },
-      () => onCopy({ what, ok: false, text }),
-    );
-  };
-  return (
-    <button ref={btnRef} type="button" className={`btn copybtn ${primary ? "primary" : ""}`} onClick={click}>
-      <span data-on={!flash}>{label}</span>
-      <span data-on={flash} aria-hidden="true">Copied</span>
-    </button>
-  );
-}
-export function CopyNote({ copy, children }: { copy?: Copy; children: ReactNode }) {
-  return (
-    <div className="copynote">
-      <p className="nextstep" aria-live="polite">{copy && (copy.ok ? children : `The browser did not allow the copy. The text is selected below: press ${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘C" : "Ctrl+C"} to copy it.`)}</p>
-      {copy && !copy.ok && <ByHand text={copy.text} />}
-    </div>
-  );
-}
-function ByHand({ text }: { text: string }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    ref.current?.focus();
-    ref.current?.select();
-  }, [text]);
-  return <textarea ref={ref} className="byhand" readOnly rows={5} value={text} aria-label="The text to copy" onFocus={(e) => e.currentTarget.select()} />;
-}
 // A rendered section as one line of plain text (the problem card's Actual).
 export const plain = (html = "") => new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() ?? "";
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
@@ -180,22 +141,21 @@ function Lead({ index, run }: { index: StudioIndex; run: StudioRun }) {
   const retest = fix && m.retestCommand(index.runs, run.id, fix.id);
   return (
     <Speaker className={`say ${l.tone === "done" ? "fixed" : ""}`}>
-      <p className="line">
-        {l.tone === "done" && <Check />}
-        <span>
-          {l.says.map((s, i) =>
-            typeof s === "string" ? s : (
-              <Link key={i} to="/runs/$runId/findings/$findingId" params={{ runId: s.run, findingId: s.finding }} className="link">{s.text}</Link>
-            ),
-          )}
-        </span>
-      </p>
-      {fix && retest && (
-        <div className="leadact">
-          <CopyBtn text={m.claudePrompt(fix, filePath(index, run, fix.path), retest)} what="top" label="Copy for Claude" primary onCopy={setCopy} />
-          <CopyNote copy={copy}>Next: paste it into your Claude Code session. When Claude says the fix is in, run <span className="mono">{retest}</span>.</CopyNote>
-        </div>
-      )}
+      {/* The hand-off on the lead's own row, beside the sentence when there is room (D43). */}
+      <div className="lrow">
+        <p className="line">
+          {l.tone === "done" && <Check />}
+          <span>
+            {l.says.map((s, i) =>
+              typeof s === "string" ? s : (
+                <Link key={i} to="/runs/$runId/findings/$findingId" params={{ runId: s.run, findingId: s.finding }} className="link">{s.text}</Link>
+              ),
+            )}
+          </span>
+        </p>
+        {fix && retest && <CopyButton text={m.claudePrompt(fix, filePath(index, run, fix.path), retest)} what="top" label="Copy for Claude" className="primary" onCopy={setCopy} />}
+      </div>
+      {fix && retest && <CopyNote copy={copy}>Next: paste it into your Claude Code session. When Claude says the fix is in, run <span className="mono">{retest}</span>.</CopyNote>}
       {still && (
         <p className="still">
           {still.text} <Link to="/runs/$runId" params={{ runId: still.run }} className="link">Open {still.label}</Link>
@@ -367,7 +327,19 @@ function Problems({ index, run, problems }: { index: StudioIndex; run: StudioRun
               <span className="px">{open.length}</span>{open.length === 1 ? "problem" : "problems"} open
               {!!folded && <span className="meta">{m.plural(folded, "duplicate")} folded in</span>}
             </h2>
-            {/* Beside the heading when the row has room, else one line of its own under it (D42). */}
+            {/* The hand-off for every open problem, on the heading's row (D43). */}
+            <span className="act">
+              <CopyButton
+                btnRef={allBtn}
+                text={m.claudeAllPrompt(run, open, index.root, index.runs)}
+                what="all"
+                label={open.length === 1 ? "Copy the open problem for Claude" : `Copy the ${open.length} open problems for Claude`}
+                onCopy={setCopy}
+              />
+              <kbd className="khint" title="Press c">c</kbd>
+            </span>
+            {/* At the right of the row, the legend over the key hint, when the row has room; else one line of their
+                own under it (D42, D43). */}
             <span className="aside meta">
               {s && (
                 <span className="legend">
@@ -377,26 +349,16 @@ function Problems({ index, run, problems }: { index: StudioIndex; run: StudioRun
               <span className="khint"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> opens</span>
             </span>
           </div>
-          <div className="tools">
-            <span className="act">
-              <CopyBtn
-                btnRef={allBtn}
-                text={m.claudeAllPrompt(run, open, index.root, index.runs)}
-                what="all"
-                label={open.length === 1 ? "Copy the open problem for Claude" : `Copy the ${open.length} open problems for Claude`}
-                onCopy={setCopy}
-              />
-              <kbd className="khint" title="Press c">c</kbd>
-            </span>
-            {open.length >= LONG && sevs.length > 1 && (
+          {open.length >= LONG && sevs.length > 1 && (
+            <div className="tools">
               <span className="seg" role="group" aria-label="Show problems of severity">
                 <button type="button" aria-pressed={!sev} onClick={() => setSev(undefined)}>All {open.length}</button>
                 {sevs.map(([k, n]) => (
                   <button key={k} type="button" aria-pressed={sev === k} onClick={() => setSev(sev === k ? undefined : k)}>{k} {n}</button>
                 ))}
               </span>
-            )}
-          </div>
+            </div>
+          )}
           <CopyNote copy={copy}>Next: paste it into your Claude Code session. Each problem in the text names its retest: run it when Claude says that fix is in.</CopyNote>
           <div className="problems">{shown.map((p) => <Card key={p.lead.id} index={index} run={run} p={p} />)}</div>
         </section>

@@ -33,6 +33,7 @@
   --display: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
   --ui: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
   --mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+  --mono-w: 450;                        /* the Mono's regular weight: a step up on navy, where light strokes thin out */
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -53,6 +54,7 @@
     --on-frost: #FFFFFF;
     --frost-hover: #195D96;
     --card-shadow: 0 1px 2px rgba(10, 20, 34, .05);
+    --mono-w: 400;
     color-scheme: light;
   }
 }
@@ -65,7 +67,8 @@ button, select, textarea { font: inherit; color: inherit; }
 .app { background: var(--ground); color: var(--text); min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
 .app a { color: inherit; text-decoration: none; }
 .app :focus-visible { outline: 2px solid var(--frost); outline-offset: 2px; border-radius: 6px; }
-.mono { font-family: var(--mono); font-size: max(12px, .92em); }
+.mono { font-family: var(--mono); font-size: max(12px, .92em); font-weight: var(--mono-w); }
+code, dl.kv dd, .source { font-weight: var(--mono-w); }
 .meta { color: var(--meta); font-size: 13px; }
 .px { font-family: var(--display); font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .grow { flex: 1; }
@@ -137,8 +140,9 @@ button, select, textarea { font: inherit; color: inherit; }
 /* the runs strip: stands in for the sidebar's runs below 900 px */
 .strip { display: none; }
 .h1 { font: 600 40px/1.15 var(--ui); letter-spacing: -.02em; margin: 0; text-wrap: balance; }
-.h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 18px; font: 600 20px var(--ui); letter-spacing: -.01em; }
-.h2 .px { font-size: 26px; color: var(--text); }
+/* Atkinson's line box is 1.3 em; set here so the 26 px numeral does not make the row taller than its words (D43) */
+.h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 18px; font: 600 20px/1.2 var(--ui); letter-spacing: -.01em; }
+.h2 .px { font-size: 26px; line-height: 1; color: var(--text); }
 .h2 .meta { font-weight: 400; }
 .lead { font-size: 18px; line-height: 1.55; color: var(--text2); max-width: 60ch; text-wrap: pretty; }
 .lead a { color: var(--frost); text-decoration: underline; }
@@ -152,7 +156,9 @@ button, select, textarea { font: inherit; color: inherit; }
 .say { gap: 10px; align-items: flex-start; }
 .say .line { display: flex; gap: 12px; align-items: flex-start; font: 500 20px/1.45 var(--ui); letter-spacing: -.005em; color: var(--text); max-width: 48ch; text-wrap: pretty; }
 .say .line svg { width: 24px; height: 24px; flex: none; margin-top: 3px; color: var(--frost); }
-.say .leadact { display: flex; flex-direction: column; align-items: flex-start; margin-top: 4px; }
+/* the lead's hand-off beside the sentence while both fit, under it when they do not (D43) */
+.say .lrow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
+.say .lrow .line { flex: 1 1 26em; }
 .say .still { font-size: 15px; color: var(--text2); max-width: 60ch; }
 .say .still .link { white-space: nowrap; }
 .say.fixed { align-self: stretch; padding: 18px 22px; border-radius: var(--r); background: var(--frost-dim); border: 1px solid rgba(var(--frost-rgb), .3); }
@@ -163,9 +169,12 @@ button, select, textarea { font: inherit; color: inherit; }
 .copybtn > span { grid-area: 1 / 1; }
 .copybtn > span[data-on="false"] { visibility: hidden; }
 .copynote { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.copynote.quiet { position: absolute; } /* nothing to show: out of the flow, still read out */
+.prompt > .copynote, .toast > .copynote { flex: 1 0 100%; order: 1; }
 .copynote .byhand { width: 100%; max-width: 75ch; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); color: var(--text); font: 14px/1.5 var(--ui); resize: vertical; }
 /* the run's own summary, two lines and the rest on request */
-.summary { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+/* the toggle beside the clamped lines while there is room, under them when not (D43) */
+.summary { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 20px; }
 .summary .lead { font-size: 15px; max-width: 52ch; }
 .lead.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .report .source { max-height: 60vh; overflow: auto; }
@@ -176,7 +185,8 @@ dl.kv dd a { color: var(--frost); }
 
 /* the headline: the number beside what it counts and the run's facts (D42: 68 px, not a poster) */
 .score { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 22px; row-gap: 8px; align-items: center; }
-.score .big { grid-row: 1 / 3; font: 700 68px/0.85 var(--display); color: var(--text); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+/* 600, as the words beside it: Atkinson's 700 at 68 px outweighed the heading it counts for (D43) */
+.score .big { grid-row: 1 / 3; font: 600 68px/0.85 var(--display); color: var(--text); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .score .big small { font-size: .5em; color: var(--meta); letter-spacing: 0; }
 .score .what { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0; font: 600 26px/1.15 var(--ui); letter-spacing: -.015em; }
 .score .what > span:not(.sr) { font-weight: 400; font-size: 15px; letter-spacing: 0; color: var(--meta); }
@@ -263,15 +273,15 @@ kbd { font: 500 12px var(--mono); border: 1px solid var(--line2); border-bottom-
 .mini i.gap { background: transparent; }
 .hit b { font: 500 32px/1 var(--display); color: var(--text); }
 .groups { display: flex; flex-direction: column; gap: 40px; }
-.h2row { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 10px; container-type: inline-size; }
+.h2row { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 14px; container-type: inline-size; }
 .h2row .h2 { margin: 0; }
 /* the legend and the key hint: at the right of the heading when the row has room, else a line of their own under it,
    from the left, so the row never wraps half of it */
-.h2row .aside { margin-left: auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
-@container (max-width: 960px) { .h2row .aside { margin-left: 0; flex-basis: 100%; } }
+.h2row .aside { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; line-height: 1.4; }
+@container (max-width: 1000px) { .h2row .aside { margin-left: 0; flex-basis: 100%; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; } }
+.h2row .act { display: inline-flex; align-items: center; gap: 7px; }
 .groups .tools { display: flex; gap: 10px 18px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
-.groups .tools .act { display: inline-flex; align-items: center; gap: 7px; }
-.groups .copynote:has(.nextstep:not(:empty)) { margin: -6px 0 16px; }
+.groups .copynote:not(.quiet) { margin: -4px 0 16px; }
 .groups .copynote .nextstep:not(:empty) { padding-top: 0; }
 .legend { display: inline-flex; align-items: center; gap: 8px; }
 .legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--clay); flex: none; }
@@ -434,16 +444,8 @@ details.more[open] summary::before { content: "▾ "; }
 .vacant.page h1 { color: var(--text); font: 500 22px var(--display); }
 .vacant.page p { max-width: 52ch; }
 .vacant .link, .vacant a { color: var(--frost); text-decoration: underline; }
-.turn { font-size: 15px; color: var(--text); }
+.turn { font-size: 15px; color: var(--text); text-wrap: pretty; }
 .allchecked { align-self: flex-start; height: 32px; padding: 0 10px; font-size: 13px; }
-.copyfail { font-size: 13px; color: var(--clay); }
-.copyfail:empty { position: absolute; }
-.copyfail:not(:empty) { flex: 1 0 100%; order: 1; }
-.copyfail code { font: 13px var(--mono); }
-/* a copy button's words stacked in one cell: it keeps the width of the widest, so "Copied" moves nothing (D43) */
-.swap { display: inline-grid; justify-items: center; }
-.swap > * { grid-area: 1 / 1; }
-.swap > [aria-hidden] { visibility: hidden; }
 
 /* list view: the same board, one compact row per item */
 .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 10px; padding: 3px; gap: 2px; }
@@ -543,10 +545,10 @@ dialog.help::backdrop { background: rgba(var(--ink-rgb), .12); }
 dialog.help .in { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px 24px; }
 dialog.help header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 dialog.help h2 { font: 600 20px var(--ui); }
-dialog.help h3 { margin-top: 6px; }
+dialog.help h3 { margin-top: 6px; text-wrap: balance; }
 dialog.help dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
 dialog.help dt { color: var(--text); font-weight: 600; white-space: nowrap; }
-dialog.help dd { margin: 0; color: var(--text2); }
+dialog.help dd { margin: 0; color: var(--text2); text-wrap: pretty; }
 /* the keys, one group per page: one key column for every group, so the groups line up */
 dialog.help .keyset { display: flex; flex-direction: column; gap: 8px; }
 dialog.help .keygrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 32px; }
@@ -565,8 +567,12 @@ dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2p
   .helpbtn .hl, .proj:not(.off) .mono { display: none; }
   .navs { flex-direction: row; flex-wrap: wrap; }
   .strip { display: flex; gap: 8px; overflow-x: auto; margin: -8px -16px -8px; padding: 0 16px 6px; scroll-snap-type: x proximity; scrollbar-width: thin; }
-  .main { padding: 24px 16px 56px; gap: 32px; }
+  .main { padding: 24px 16px 56px; gap: 28px; }
+  .top { gap: 14px; }
+  /* beside a terminal the run's summary is one line until asked for (D43) */
+  .lead.clamp { -webkit-line-clamp: 1; }
   .score .big { font-size: 56px; }
+  .say .line { font-size: 18px; }
   .prob { grid-template-columns: 168px minmax(0, 1fr); gap: 8px 20px; padding: 14px 18px 14px 14px; }
   .prob .thumb { grid-row: 1 / 3; height: auto; min-height: 132px; align-self: stretch; }
   .prob .hit { grid-column: 2; flex-direction: row; justify-content: flex-start; text-align: left; }
@@ -624,7 +630,6 @@ dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2p
   .fnav .pager .pl { display: none; }
   .fnav .back { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
   .fnav .grow { display: none; }
-  .say { font-size: 18px; }
   .prob { grid-template-columns: minmax(0, 1fr); }
   .prob .thumb { grid-row: auto; min-height: 0; height: 140px; }
   .prob .hit { grid-column: 1; }

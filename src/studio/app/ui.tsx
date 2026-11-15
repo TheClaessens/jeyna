@@ -1,7 +1,7 @@
 // The shell and the shared marks: the sidebar (mark, project, sections, runs with their pips), the help sheet, the
 // severity diamond, the verdict dot, the crab, and the copy button.
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, type Ref, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FindingFront } from "../../validate.js";
 import * as m from "../model.js";
 import type { StudioIndex, StudioRun } from "../types.js";
@@ -126,34 +126,70 @@ export function Sidebar({ index, connected, section, runId, yours, onHelp }: { i
   );
 }
 
-// Copies text and says so for a moment; says so too when the browser refuses (a page without focus, a denied
-// permission), with the text to copy by hand. Either is announced, wherever the button sits (D43). The button holds
-// the width of its widest word, so the controls beside it do not move when it says "Copied".
-const COPY_WORDS = ["", "Copied", "failed"] as const;
-export function CopyButton({ text, label, className = "", ariaLabel }: { text: string; label: string; className?: string; ariaLabel?: string }) {
-  const [said, setSaid] = useState<(typeof COPY_WORDS)[number]>("");
+// The one copy control (D43), wherever the studio copies something. The button says "Copied" in place without
+// changing width. The note says whether the copy worked: "Copied" and the next step (when there is one) after a copy
+// that worked; when the browser refuses (a page without focus, a denied permission), one sentence and the text in a
+// readable box, already selected. Several buttons can share one note (onCopy, then <CopyNote> where it belongs); a
+// button without onCopy keeps its own note, right after it.
+export type Copy = { what: string; ok: boolean; text: string };
+export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+export function CopyButton({ text, label, what = "", className = "", ariaLabel, btnRef, onCopy, next }: {
+  text: string;
+  label: string;
+  what?: string;
+  className?: string;
+  ariaLabel?: string;
+  btnRef?: Ref<HTMLButtonElement>;
+  onCopy?: (c: Copy) => void;
+  next?: ReactNode;
+}) {
+  const [flash, setFlash] = useState(false);
+  const [own, setOwn] = useState<Copy>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const say = (w: typeof said, ms: number) => {
-    setSaid(w);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setSaid(""), ms);
-  };
   useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = () => {
+  const report = (c: Copy) => (onCopy ? onCopy(c) : setOwn(c));
+  const click = () => {
     const done = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("no clipboard"));
-    done.then(() => say("Copied", 1200), () => say("failed", 6000));
+    done.then(
+      () => {
+        setFlash(true);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setFlash(false), 1200);
+        report({ what, ok: true, text });
+      },
+      () => report({ what, ok: false, text }),
+    );
   };
-  const word = { "": label, Copied: "Copied", failed: "Could not copy" };
   return (
     <>
-      <button type="button" className={`btn ${className}`} onClick={copy} title={text} aria-label={ariaLabel}>
-        <span className="swap">{COPY_WORDS.map((w) => <span key={w} aria-hidden={w !== said || undefined}>{word[w]}</span>)}</span>
+      <button ref={btnRef} type="button" className={`btn copybtn ${className}`} onClick={click} aria-label={ariaLabel}>
+        <span data-on={!flash}>{label}</span>
+        <span data-on={flash} aria-hidden="true">Copied</span>
       </button>
-      <span className={said === "failed" ? "copyfail" : "sr"} role="status">
-        {said === "failed" ? <>The browser did not allow the copy. Select <code>{text}</code> and copy it yourself.</> : said}
-      </span>
+      {!onCopy && <CopyNote copy={own}>{next}</CopyNote>}
     </>
   );
+}
+export function CopyNote({ copy, children }: { copy?: Copy; children?: ReactNode }) {
+  const said = copy && (copy.ok ? children : `The browser did not allow the copy. The text is selected below: press ${isMac() ? "⌘C" : "Ctrl+C"} to copy it.`);
+  return (
+    // Out of the flow while it shows nothing, so an empty note takes no room in a row of controls.
+    <div className={`copynote ${said ? "" : "quiet"}`}>
+      <p className="nextstep" aria-live="polite">
+        {copy?.ok && <span className="sr">Copied. </span>}
+        {said}
+      </p>
+      {copy && !copy.ok && <ByHand text={copy.text} />}
+    </div>
+  );
+}
+function ByHand({ text }: { text: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, [text]);
+  return <textarea ref={ref} className="byhand" readOnly rows={text.length > 80 ? 5 : 1} value={text} aria-label="The text to copy" onFocus={(e) => e.currentTarget.select()} />;
 }
 
 // An empty page: the crab, its heading and what to do next.
@@ -176,14 +212,17 @@ const KEYS = (mac: boolean): [string, [string[], string][]][] => {
     ["Everywhere", [
       [["?"], "This sheet; Esc closes it"],
       [["Tab"], "From the top of a page, the first stop is Skip to content"],
+      [["Esc"], "Dismiss a toast that has the focus"],
     ]],
     ["A run", [
       [["j", "k"], "Next and previous problem"],
       [["Enter"], "Open the problem that has the focus"],
+      [["c"], "Copy the open problems for Claude"],
     ]],
     ["A finding", [
       [["c"], "Copy for Claude"],
       [["r"], "Copy retest"],
+      [["t"], "On a fixed finding: switch between Then and Now"],
       [["j", "k"], "Next and previous problem of the run"],
       [["Esc"], "Back to the run, on this problem's card"],
     ]],
@@ -200,6 +239,7 @@ const KEYS = (mac: boolean): [string, [string[], string][]][] => {
     ["Selecting a region", [
       [["A"], "Select the whole screenshot or app window; a click does the same"],
       [["←", "↑", "→", "↓"], `Move the selection when it has the focus; ${shift} for 10 px, ${alt} to resize`],
+      [["↩"], "On the selection: to the text box. For a recording: Start recording"],
       [[combo(cmd, "↩")], "Save"],
       [["Esc"], "Cancel; asks first when you have written something"],
     ]],
@@ -214,7 +254,7 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const mac = isMac();
   const close = () => dialog.current?.close();
   return (
     // Keys stay in the sheet: the pages behind listen on window for j, k and Esc. A click on the backdrop closes it.
