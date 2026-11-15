@@ -1324,7 +1324,7 @@ A second critique of the studio (29 of 40, no P0 or P1, five P2s: no through-lin
 - Each feedback state has one name, which says whose turn it is: Waiting on Claude (`open`), Check Claude's change (`processed`), Closed (`done` and `wontfix`). They live in `STATE` in `derive.ts`, and the columns, stepper, pager, badge, toasts and help sheet all use them. The file statuses are unchanged.
 - On an item to check, the actions are Mark done (key `d`) and Send back to Claude, side by side in the sticky bar. Mark done on an item page opens the next item to check in board order, or the board when none is left, and the toast says which.
 - The Undo toast behaves like the save toast (`useLinger`): Undo takes the focus, the toast stays while held or hovered, Esc dismisses it. It is rendered once, in the shell. Undo on an item page goes back to that item.
-- A status change on an item page (Send back to Claude, Reopen, Check it again, Won't fix) puts the focus on the item's next action, not on the page body.
+- A status change on an item page (Send back to Claude, Reopen, Check it again, Won't fix) puts the focus on the item's next action, not on the page body. That is decided a frame later and only if the focus is still on the body then, and opening another item cancels it, so it never takes the focus from the Undo toast or from the next item's page.
 - Below 900 px a feedback item reads title and state, Claude's change, the text, then the capture at most 50 vh tall. The item page has a visible h1.
 - The feedback skill's last step now says the developer can press "Send back to Claude" in the studio, not "reopen" it.
 

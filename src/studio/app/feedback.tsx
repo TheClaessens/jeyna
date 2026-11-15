@@ -61,6 +61,15 @@ function settle() {
   if (to?.tagName === "H1") to.setAttribute("tabindex", "-1");
   to?.focus();
 }
+// settle() a frame later, and only if the focus is still on nothing then: by that frame a toast, a route change or the
+// developer may have put it somewhere. Returns the cancel (D43).
+function settleSoon() {
+  const frame = requestAnimationFrame(() => {
+    const at = document.activeElement;
+    if (!at || at === document.body) settle();
+  });
+  return () => cancelAnimationFrame(frame);
+}
 
 // The save toast's behaviour (D42, useLinger): Undo takes the focus, the toast stays while it holds the focus or the
 // pointer and goes 10 s after both leave; Esc dismisses it.
@@ -73,7 +82,7 @@ export function DoneToast() {
   const leave = () => {
     const held = !!box.current?.contains(document.activeElement);
     setDone(null);
-    if (held) requestAnimationFrame(settle);
+    if (held) settleSoon();
   };
   const { props, dismiss } = useLinger(box, 10_000, leave, done);
   if (!done) return null;
@@ -85,7 +94,7 @@ export function DoneToast() {
       () => {
         setDone(null);
         if (onItem && done.ids.length === 1) navigate({ to: "/feedback/$feedbackId", params: { feedbackId: done.ids[0] } });
-        else requestAnimationFrame(settle);
+        else settleSoon();
       },
       (e) => setDone({ ...done, error: reason(e) }),
     );
@@ -283,13 +292,15 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
   useBlocker({ shouldBlockFn: () => !confirm(`Leave ${item.id} without saving? Your edit to the text is lost.`), disabled: !dirty, enableBeforeUnload: dirty });
 
   // A status change swaps the bar's buttons, and the one pressed goes with them: put the focus on the item's next
-  // action rather than leave it on the page body (D43).
-  const was = useRef(fr?.status);
+  // action rather than leave it on the page body (D43). Only a change of this item's status counts, not opening another
+  // item, and the decision is made at frame time (settleSoon), cancelled if the page changes first.
+  const was = useRef({ id: item.id, status: fr?.status });
   useEffect(() => {
-    if (was.current === fr?.status) return;
-    was.current = fr?.status;
-    if (document.activeElement === document.body) requestAnimationFrame(settle);
-  }, [fr?.status]);
+    const before = was.current;
+    was.current = { id: item.id, status: fr?.status };
+    if (before.id !== item.id || before.status === fr?.status) return;
+    return settleSoon();
+  }, [item.id, fr?.status]);
 
   const col = columnOf(item);
   const peers = newestFirst(index.feedback).filter((i) => columnOf(i) === col);
