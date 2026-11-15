@@ -221,6 +221,12 @@ test("feedback: the studio page creates, edits and deletes items; the index carr
   const locked = await send("PATCH", "/api/feedback/FB-001", { text: "x" });
   expect([locked.status, (await locked.json()).error]).toEqual([400, "FB-001 is wontfix; only an open item's text can change. Reopen it first."]);
   expect((await index()).feedback[0]).toMatchObject({ text: "Bigger, 44 px", front: { status: "wontfix" } });
+  // Undo of Send back to Claude (D44): going back to open clears Claude's note, so the undo sends the note with the status.
+  expect((await send("PATCH", "/api/feedback/FB-001", { status: "processed", note: "Made it 44 px." })).status).toBe(200);
+  expect((await send("PATCH", "/api/feedback/FB-001", { status: "open" })).status).toBe(200);
+  expect((await index()).feedback[0].front).not.toHaveProperty("note");
+  expect((await send("PATCH", "/api/feedback/FB-001", { status: "processed", note: "Made it 44 px." })).status).toBe(200);
+  expect((await index()).feedback[0]).toMatchObject({ front: { status: "processed", note: "Made it 44 px." } });
 
   expect((await send("DELETE", "/api/feedback/FB-001", undefined, "http://evil.example")).status).toBe(403);
   expect((await send("DELETE", "/api/feedback/FB-001")).status).toBe(200);

@@ -203,7 +203,8 @@ async function body(req: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-const Change = z.strictObject({ status: z.enum(FEEDBACK_STATUSES).optional(), text: z.string().optional() });
+// note: an Undo puts Claude's note back with the status it had (D44).
+const Change = z.strictObject({ status: z.enum(FEEDBACK_STATUSES).optional(), text: z.string().optional(), note: z.string().optional() });
 
 const WindowAction = z.discriminatedUnion("action", [
   z.strictObject({ action: z.enum(["open", "close", "stop", "discard-draft"]) }),

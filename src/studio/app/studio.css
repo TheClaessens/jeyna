@@ -77,7 +77,7 @@ code, dl.kv dd, .source { font-weight: var(--mono-w); }
 ::selection { background: rgba(var(--frost-rgb), .3); }
 /* The section label: small caps over a group (Runs, Expected, Steps to reproduce, What Claude changed…). One recipe;
    the rules for each place only colour or position it. */
-.side h2, .attention h2, .retests h2, .box h2, .steps h2, .seen h2, .hand .next h2, .fbnote label, .claude h2, dialog.help h3 {
+.side h2, .attention h2, .retests h2, .box h2, .steps h2, .seen h2, .hand .next h2, .fbnote label, .fbnote h2, .claude h2, dialog.help h3 {
   font: 600 13px var(--ui); letter-spacing: .12em; text-transform: uppercase; color: var(--text2); }
 /* skip link: off screen until it has the focus (D42) */
 .skip { position: absolute; left: 12px; top: -48px; z-index: 20; padding: 8px 14px; border-radius: 10px; background: var(--frost); color: var(--on-frost) !important; font-weight: 600; }
@@ -412,11 +412,15 @@ details.more[open] summary::before { content: "▾ "; }
 .keysfoot { display: flex; gap: 18px; flex-wrap: wrap; }
 
 /* ── feedback board ─────────────────────────────────── */
-.prompt { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.prompt code { display: inline-flex; align-items: center; height: 52px; padding: 0 20px; border-radius: 14px; background: var(--stage); color: var(--frost); font: 500 18px var(--mono); border: 1px solid var(--line2); }
-.board { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.prompt { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+/* the command at control height, beside its copy button (D44: was a 52 px chip) */
+.prompt code { display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 10px; background: var(--stage); color: var(--frost); font: 500 15px var(--mono); border: 1px solid var(--line2); }
+.fbtop { gap: 12px; }
+.fbhd { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+/* the developer's column first at every width, then Claude's queue with its tiles two across, then Closed (D44) */
+.board { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.col > header { display: flex; align-items: baseline; gap: 10px; padding: 0 4px; }
+.col > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 0 4px; min-height: 32px; }
 .col > header h2 { font-weight: 600; font-size: 15px; }
 .col > header .px { font-size: 22px; color: var(--text2); }
 .col > header small { color: var(--meta); font-size: 12px; margin-left: auto; }
@@ -445,25 +449,29 @@ details.more[open] summary::before { content: "▾ "; }
 .vacant.page p { max-width: 52ch; }
 .vacant .link, .vacant a { color: var(--frost); text-decoration: underline; }
 .turn { font-size: 15px; color: var(--text); text-wrap: pretty; }
-.allchecked { align-self: flex-start; height: 32px; padding: 0 10px; font-size: 13px; }
+/* Mark all done sits on its column's heading row (D44) */
+.allchecked { align-self: center; margin-left: auto; height: 32px; padding: 0 10px; font-size: 13px; }
 
 /* list view: the same board, one compact row per item */
 .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 10px; padding: 3px; gap: 2px; }
 .seg button { height: 30px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text2); font: 500 13px var(--ui); cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
-.board.list { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); }
+.board.list { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); } /* room for Mark done in the first */
 .rows { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--card-shadow); }
-.fb.row { flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+/* a row is the link and, while the item waits for a check, its Mark done at the end (D44) */
+.fb.row { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
+.fb.row > a { flex: 1; flex-direction: row; align-items: center; gap: 14px; min-width: 0; }
+.fb.row .act { padding: 0; flex: none; }
+/* beside Mark done the title gets two lines rather than an early ellipsis */
+.fb.row:has(> .act) .t { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (max-width: 600px) { .fb.row .shot { width: 64px; height: 44px; } }
 .fb.row + .fb.row { border-top: 1px solid var(--line); }
 .fb.row:hover { background: rgba(var(--ink-rgb), .03); }
 /* no overflow clip on .rows (it hid the focus ring): the end rows round themselves, the ring sits inside */
 .rows .fb.row:first-child { border-radius: 17px 17px 0 0; }
 .rows .fb.row:last-child { border-radius: 0 0 17px 17px; }
 .rows .fb.row:only-child { border-radius: 17px; }
-.rows .fb.row:focus-visible { outline-offset: -2px; border-radius: inherit; }
-.rows .fb.row:first-child:focus-visible { border-radius: 17px 17px 0 0; }
-.rows .fb.row:last-child:focus-visible { border-radius: 0 0 17px 17px; }
-.rows .fb.row:only-child:focus-visible { border-radius: 17px; }
+.rows .fb.row:has(> a:focus-visible) { outline-offset: -2px; }
 .fb.row .shot { width: 88px; height: 56px; flex: none; border-radius: 10px; }
 .fb.row .body { padding: 0; gap: 3px; min-width: 0; }
 .fb.row .t { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -487,13 +495,19 @@ details.more[open] summary::before { content: "▾ "; }
 .scrub { display: flex; align-items: center; gap: 12px; width: 100%; color: var(--text2); font: 500 12px var(--mono); }
 .fbnote { display: flex; flex-direction: column; gap: 10px; }
 .fbnote textarea { background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; color: var(--text); font: 500 20px/1.45 var(--ui); padding: 18px 20px; resize: vertical; min-height: 180px; }
-.fbnote textarea[readonly] { color: var(--text2); }
-.steps3 { display: flex; align-items: center; gap: 10px; color: var(--meta); font-size: 13px; flex-wrap: wrap; }
-.steps3 span { display: inline-flex; align-items: center; gap: 8px; }
+/* text that can no longer change reads as text (D44) */
+.fbtext { font: 500 18px/1.45 var(--ui); color: var(--text2); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 60ch; text-wrap: pretty; }
+.fbhead .meta { text-wrap: pretty; }
+/* the steps: a dot over each name, one column each, joined by a line from dot to dot, so they never wrap apart (D44) */
+.steps3 { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 2px 0 0; padding: 0; list-style: none; color: var(--meta); font-size: 13px; line-height: 1.35; }
+.steps3 li { position: relative; display: flex; flex-direction: column; gap: 6px; padding-right: 10px; }
+.steps3 li:not(:last-child)::after { content: ""; position: absolute; top: 11px; left: 30px; right: 8px; height: 1px; background: var(--line2); }
 .steps3 .on { color: var(--text); }
 .steps3 .dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 500 13px var(--display); border: 1px solid var(--line2); }
 .steps3 .on .dot { background: var(--frost); color: var(--on-frost); border-color: transparent; }
-.steps3 .bar { width: 28px; height: 1px; background: var(--line2); }
+/* a closed item says so in one line, in place of the steps (D44) */
+.closedline { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--text); }
+.closedline svg { width: 18px; height: 18px; flex: none; color: var(--frost); }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .claude { display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border-radius: 14px; background: var(--frost-dim); border: 1px solid rgba(var(--frost-rgb), .28); }
 .claude h2 { color: var(--frost); }
@@ -506,26 +520,20 @@ details.more[open] summary::before { content: "▾ "; }
 .menu .pop button:hover { background: rgba(var(--ink-rgb), .05); }
 .menu .pop button.danger { color: var(--clay); }
 
-.launch { display: grid; grid-template-columns: auto 1fr; gap: 48px; align-items: center; padding: 48px 56px; border-radius: 24px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--card-shadow);
-  background-image: radial-gradient(rgba(var(--frost-rgb), .06) 1px, transparent 1px); background-size: 18px 18px; }
-.launch > img { width: 240px; image-rendering: pixelated; }
-.launch .words { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
-.launch .acts { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
-.launch .state { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; color: var(--text); }
-.launch .lamp { width: 10px; height: 10px; border-radius: 50%; background: var(--frost); box-shadow: 0 0 0 4px var(--frost-dim); }
-.launch .lamp.rec { background: var(--clay); box-shadow: 0 0 0 4px var(--clay-dim); }
-.launch .draft { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: var(--r); background: var(--gold-dim); border: 1px solid var(--line2); }
-.keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.key { display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--card-shadow); }
-.key .cap { display: flex; gap: 6px; }
-.key .cap span { min-width: 46px; height: 46px; padding: 0 10px; display: grid; place-items: center; border-radius: 10px; background: var(--raised); border: 1px solid var(--line2); border-bottom-width: 4px; font: 500 20px var(--ui); }
-.key b { font-size: 18px; font-weight: 600; }
-.key small { color: var(--text2); font-size: 14px; line-height: 1.45; }
-.live-lead { text-wrap: pretty; }
-.launch .down { color: var(--text2); font-size: 15px; text-wrap: pretty; overflow-wrap: anywhere; }
-.launch .acts .meta { overflow-wrap: anywhere; }
-.keymore { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 18px 0 0; padding: 0; list-style: none; color: var(--text2); font-size: 14px; }
-.keymore li { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* Live (D44): one status row (lamp, the app's URL, its state, the actions) with the window's keys on a line under it */
+.launch { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: var(--r); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--card-shadow); }
+.launch .acts { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; }
+.launch .state { display: inline-flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; min-width: 0; font-size: 15px; color: var(--text); }
+.launch .state .url { overflow-wrap: anywhere; }
+.launch .lamp { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--frost); box-shadow: 0 0 0 4px var(--frost-dim); }
+.launch .lamp.idle { background: var(--meta); box-shadow: 0 0 0 4px rgba(var(--ink-rgb), .06); }
+.launch .lamp.rec, .launch .lamp.down { background: var(--clay); box-shadow: 0 0 0 4px var(--clay-dim); }
+.launch .draft { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: 10px; background: var(--gold-dim); border: 1px solid var(--line2); }
+.launch .down { color: var(--text2); font-size: 14px; text-wrap: pretty; overflow-wrap: anywhere; }
+.top > .down { font-size: 15px; color: var(--text2); }
+.keyline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--text2); font-size: 13px; }
+.keyline > span { display: inline-flex; align-items: center; gap: 6px; }
+.keyline > span:first-child { color: var(--meta); }
 
 /* Feedback on evidence (D37): the overlay full window over the stage; the toast a save leaves. */
 dialog.lightbox { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--stage); }
@@ -534,7 +542,10 @@ dialog.lightbox .jo { padding-top: 48px; }
 /* A narrow window: the hint wraps to two lines, and the image sits right under it so the panel has room below (D42). */
 @media (max-width: 600px) { dialog.lightbox .jo { place-items: start center; padding-top: 100px; } }
 .toast { position: fixed; right: 16px; bottom: 16px; z-index: 10; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 8px 8px 16px; background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 12px 32px var(--shot-shadow); font-size: 14px; }
-.toast .msg { flex: 1 1 16em; } /* a long message wraps in place; the buttons stay on its row */
+.toast .msg { flex: 1 1 16em; } /* a long message wraps in place */
+/* the Undo toast: one row at every width, the message wrapping beside Undo and the dismiss (D44) */
+.toast.undo { flex-wrap: nowrap; max-width: min(560px, calc(100vw - 32px)); }
+.toast.undo .msg { flex: 0 1 auto; min-width: 0; }
 .toast a { color: var(--frost); }
 .toast code { font: 13px var(--mono); color: var(--text2); }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: toast-in .15s ease-out; } }
@@ -592,15 +603,13 @@ dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2p
   .item > .stage { padding: 18px; }
   .item .stage img { max-height: 50vh; width: auto; }
   .fbtitle { font-size: 22px; }
-  .cards, .keys { grid-template-columns: minmax(0, 1fr); }
+  .cards { grid-template-columns: minmax(0, 1fr); }
   .board.list { grid-template-columns: minmax(0, 1fr); }
   /* phone width: the steps read down, as beside phone evidence */
   .steps.across ol { flex-direction: column; }
   .steps.across li, .steps.across li + li { padding: 10px 0 10px 58px; font-size: 18px; border-left: 0; }
   .steps.across li + li { border-top: 1px dashed var(--line); }
   .steps.across li::before, .steps.across li + li::before { left: 0; top: 8px; width: 40px; text-align: right; font-size: 26px; }
-  .launch { grid-template-columns: 1fr; padding: 28px; gap: 28px; }
-  .launch > img { width: 180px; }
   .h1 { font-size: 32px; }
 }
 

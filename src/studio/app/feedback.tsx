@@ -8,56 +8,59 @@ import { useLinger } from "../overlay/linger.js";
 import * as m from "../model.js";
 import type { StudioIndex } from "../types.js";
 import { captureUrl, feedbackApi, Flipbook, PASTE, prompt } from "./capture.js";
-import { nextToCheck, STATE, turn } from "./derive.js";
+import { afterTitle, type Before, changed, nextToCheck, STATE, textNote, turn, undoOf } from "./derive.js";
 import { evidenceUrl } from "./run.js";
-import { type Copy, CopyButton, CopyNote, useMedia, Vacant } from "./ui.js";
+import { Check, type Copy, CopyButton, CopyNote, useMedia, Vacant } from "./ui.js";
 
 type Column = "todo" | "processed" | "closed";
 // A broken item always shows, under Waiting on Claude, so it gets fixed.
 const columnOf = (i: FeedbackItem): Column =>
   !i.front || i.front.status === "open" ? "todo" : i.front.status === "processed" ? "processed" : "closed";
+// One order at every width: the developer's own column first, then Claude's, then what is closed (D44; D42 did this
+// under 900 px only).
 const COLUMNS: { key: Column; title: string; small?: string; empty: string; said: string }[] = [
-  { key: "todo", title: STATE.open, small: "newest first", empty: "Nothing waits on Claude", said: "What you snap or record lands here. Hand it to Claude with the command above." },
   { key: "processed", title: STATE.processed, empty: "Nothing to check", said: "Items land here once Claude has worked on them. Check each change in your app, then mark it done." },
+  { key: "todo", title: STATE.open, small: "newest first", empty: "Nothing waits on Claude", said: "What you snap or record lands here. Hand it to Claude with the command above." },
   { key: "closed", title: STATE.closed, small: "done or won't fix", empty: "Nothing closed", said: "Items you mark done, or won't fix, end up here." },
 ];
 const titleOf = (c: Column) => COLUMNS.find((x) => x.key === c)!.title;
-// Beside a terminal (under 900 px) the developer's own column comes first (D42).
+// Beside a terminal (under 900 px) the board defaults to List (D42).
 const NARROW = "(max-width: 900px)";
-const NARROW_ORDER = [COLUMNS[1], COLUMNS[0], COLUMNS[2]];
 const newestFirst = (items: FeedbackItem[]) => [...items].reverse();
 const when = (iso: string) => `${m.day(iso)}, ${m.hm(iso)}`;
 const statusWord = (s: FeedbackStatus) => (s === "wontfix" ? "won't fix" : s);
 // feedbackApi's errors already say what happened and what to do (D42).
 const reason = (e: unknown) => (e as Error).message;
 
-// Mark done confirms with an undo: the toast holds the ids, and Undo puts them back under Check Claude's change, Claude's
-// note kept (D42). Module state, rendered once in the shell, so the toast outlives the move to the next item. `next`
-// says where an item page went after it: the next change to check, or null for the board (D43).
-let lastDone: { ids: string[]; next?: string | null; error?: string } | null = null;
-const doneSubs = new Set<() => void>();
-function setDone(next: typeof lastDone) {
-  lastDone = next;
-  for (const s of doneSubs) s();
+// Every status change confirms in a toast with Undo (D42 for Mark done, D44 for the rest): the toast holds each item's
+// status and note from before, and Undo puts both back. Module state, rendered once in the shell, so the toast outlives
+// the move to the next item. `next` says where an item page went after Mark done (D43).
+type Shown = { before: Before[]; to: FeedbackStatus; next?: string | null; error?: string };
+let lastChange: Shown | null = null;
+const changeSubs = new Set<() => void>();
+function setChange(next: Shown | null) {
+  lastChange = next;
+  for (const s of changeSubs) s();
 }
-const useDone = () =>
+const useChange = () =>
   useSyncExternalStore(
     (cb) => {
-      doneSubs.add(cb);
-      return () => doneSubs.delete(cb);
+      changeSubs.add(cb);
+      return () => changeSubs.delete(cb);
     },
-    () => lastDone,
+    () => lastChange,
   );
-async function markDone(ids: string[], next?: string | null) {
-  for (const id of ids) await feedbackApi("PATCH", id, { status: "done" });
-  setDone({ ids, next });
+async function setStatus(items: FeedbackItem[], to: FeedbackStatus, next?: string | null) {
+  const before = items.map((i) => ({ id: i.id, status: i.front!.status, note: i.front!.note }));
+  for (const i of items) await feedbackApi("PATCH", i.id, { status: to });
+  setChange({ before, to, next });
 }
 
 // Where the focus goes when the toast leaves while holding it: the next thing to do on the page under it. The item's
-// Mark done, else the first tile's, else the page heading (D43).
+// first action, else the first Mark done on the board, else the page heading (D43).
 function settle() {
   const main = document.getElementById("main");
-  const to = main?.querySelector<HTMLElement>(".fbar .acts .btn.primary") ?? main?.querySelector<HTMLElement>(".fb .act .btn") ?? main?.querySelector<HTMLElement>("h1");
+  const to = main?.querySelector<HTMLElement>(".fbar .acts .btn") ?? main?.querySelector<HTMLElement>(".fb .act .btn") ?? main?.querySelector<HTMLElement>("h1");
   if (to?.tagName === "H1") to.setAttribute("tabindex", "-1");
   to?.focus();
 }
@@ -74,33 +77,33 @@ function settleSoon() {
 // The save toast's behaviour (D42, useLinger): Undo takes the focus, the toast stays while it holds the focus or the
 // pointer and goes 10 s after both leave; Esc dismisses it.
 export function DoneToast() {
-  const done = useDone();
+  const done = useChange();
   const navigate = useNavigate();
   const onItem = useLocation({ select: (l) => l.pathname.startsWith("/feedback/") });
   const box = useRef<HTMLDivElement>(null);
   const said = useId();
   const leave = () => {
     const held = !!box.current?.contains(document.activeElement);
-    setDone(null);
+    setChange(null);
     if (held) settleSoon();
   };
   const { props, dismiss } = useLinger(box, 10_000, leave, done);
   if (!done) return null;
-  const what = done.ids.length === 1 ? `${done.ids[0]} marked done.` : `${done.ids.length} items marked done.`;
-  const then = done.next ? ` Now showing ${done.next}, the next change to check.` : done.next === null ? " Nothing else to check, so you are back on the board." : "";
-  // Undo on an item page goes back to the item, to check it again; on the board the focus goes to the first Mark done.
+  const ids = done.before.map((b) => b.id);
+  // Undo on an item page goes back to the item; on the board the focus goes to the first Mark done. The index push may
+  // land before this answer, so the item page's own settle has passed while the toast held the focus: settle here too.
   const undo = () =>
-    Promise.all(done.ids.map((id) => feedbackApi("PATCH", id, { status: "processed" }))).then(
+    Promise.all(done.before.map((b) => feedbackApi("PATCH", b.id, undoOf(b)))).then(
       () => {
-        setDone(null);
-        if (onItem && done.ids.length === 1) navigate({ to: "/feedback/$feedbackId", params: { feedbackId: done.ids[0] } });
-        else settleSoon();
+        setChange(null);
+        if (onItem && ids.length === 1) navigate({ to: "/feedback/$feedbackId", params: { feedbackId: ids[0] } });
+        settleSoon();
       },
-      (e) => setDone({ ...done, error: reason(e) }),
+      (e) => setChange({ ...done, error: reason(e) }),
     );
   return (
-    <div className="toast" role="status" ref={box} {...props}>
-      <span id={said} className="msg">{done.error ?? what + then}</span>
+    <div className="toast undo" role="status" ref={box} {...props}>
+      <span id={said} className="msg">{done.error ?? changed({ ids, from: done.before[0].status, to: done.to, next: done.next })}</span>
       <button type="button" className="btn" onClick={undo} aria-describedby={said}>Undo</button>
       <button type="button" className="btn ghost" aria-label="Dismiss" onClick={dismiss}>×</button>
     </div>
@@ -116,13 +119,13 @@ function Card({ item, row }: { item: FeedbackItem; row?: boolean }) {
   const f = item.front;
   const [error, setError] = useState("");
   const link = (
-    <Link to="/feedback/$feedbackId" params={{ feedbackId: item.id }} className={row ? "fb row" : undefined}>
+    <Link to="/feedback/$feedbackId" params={{ feedbackId: item.id }}>
       <span className="shot">
         {f ? <img src={captureUrl(f.frames[0].file)} alt="" loading="lazy" /> : <span aria-hidden="true">⚠</span>}
         {f && !row && <Kind item={item} cls="rec" />}
       </span>
       <span className="body">
-        <span className="t">{item.text.split("\n")[0] || item.id}</span>
+        <span className="t" id={`t-${item.id}`}>{item.text.split("\n")[0] || item.id}</span>
         <span className="m">
           <span className="mono">{item.id}{f && f.status !== "open" && f.status !== "processed" ? ` · ${statusWord(f.status)}` : ""}</span>
           {f ? (
@@ -137,13 +140,13 @@ function Card({ item, row }: { item: FeedbackItem; row?: boolean }) {
       </span>
     </Link>
   );
-  if (row) return link;
+  // A tile and a list row both carry Mark done while the item waits for a check (D44).
   return (
-    <div className="fb">
+    <div className={row ? "fb row" : "fb"}>
       {link}
       {f?.status === "processed" && (
         <div className="act">
-          <button type="button" className="btn" onClick={() => (setError(""), markDone([item.id]).catch((e) => setError(reason(e))))}>
+          <button type="button" className="btn" aria-describedby={`t-${item.id}`} onClick={() => (setError(""), setStatus([item], "done").catch((e) => setError(reason(e))))}>
             Mark done
           </button>
           {error && <p className="error" role="alert">{error}</p>}
@@ -162,12 +165,13 @@ function Col({ col, items, list }: { col: (typeof COLUMNS)[number]; items: Feedb
     <div className={`col ${col.key}`}>
       <header>
         <span className="px">{items.length}</span><h2>{col.title}</h2>{col.small && <small>{col.small}</small>}
+        {/* on the heading's row, so it costs the column no height (D44) */}
+        {col.key === "processed" && items.length > 1 && (
+          <button type="button" className="btn allchecked" onClick={() => (setError(""), setStatus(items, "done").catch((e) => setError(reason(e))))}>
+            Mark all {items.length} done
+          </button>
+        )}
       </header>
-      {col.key === "processed" && items.length > 1 && (
-        <button type="button" className="btn allchecked" onClick={() => (setError(""), markDone(items.map((i) => i.id)).catch((e) => setError(reason(e))))}>
-          Mark all {items.length} done
-        </button>
-      )}
       {error && <p className="error" role="alert">{error}</p>}
       {!items.length ? (
         <div className="vacant"><b>{col.empty}</b>{col.said}</div>
@@ -209,42 +213,41 @@ export function FeedbackListScreen({ index }: { index: StudioIndex }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // The first day: what feedback is and where it comes from, said once here and in the help sheet, not on every visit
+  // (D44). The key for a snap is on Live, where the window is.
   if (!index.feedback.length) {
     const run = index.runs.find((r) => r.findings.length);
     return (
-      <>
-        <Vacant title="No feedback yet">
-          <p>
-            You give feedback in two places. On <Link to="/live" className="link">Live</Link>, open your app and press <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌥⇧S" : "Alt Shift S"}</kbd> to snap what should change.
-            Or open a finding{run && <> (for example on the <Link to="/runs/$runId" params={{ runId: run.id }} className="link">latest run</Link>)</>} and use
-            "Give feedback on this screenshot", which works while your app is not running.
-          </p>
-          <p>Then hand it to Claude with <span className="mono">{prompt()}</span>.</p>
-        </Vacant>
-      </>
+      <Vacant title="No feedback yet">
+        <p>
+          Snap or record your app on <Link to="/live" className="link">Live</Link>, or snap part of a finding's screenshot
+          {run && <> on the <Link to="/runs/$runId" params={{ runId: run.id }} className="link">latest run</Link></>}, and write what should change.
+          Then hand the list to Claude with <span className="mono">{prompt()}</span>.
+        </p>
+      </Vacant>
     );
   }
   const claude = items.some((i) => i.front?.status === "open");
+  // A daily page: the title, whose turn it is, the command and the view. What feedback is lives in the empty state and
+  // the help sheet (D44).
   return (
     <>
-      <section className="top" style={{ gap: 22 }}>
-        <h1 className="h1">Feedback</h1>
-        <p className="lead">Snap or record on <Link to="/live">Live</Link>, or snap part of a finding's screenshot, write what should change, then hand the list to Claude.</p>
-        <p className="turn" role="status">{turn(items)}</p>
-        <div className="prompt">
-          <code>{prompt()}</code>
-          <CopyButton text={prompt()} label="Copy prompt" className={claude ? "primary big" : "big"} next={PASTE} />
-          <span className="meta"><span className="mono">/jeyna:feedback-next</span> takes only the oldest</span>
-          <span className="grow" />
-          <span className="meta khint"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> opens</span>
+      <section className="top fbtop">
+        <div className="fbhd">
+          <h1 className="h1">Feedback</h1>
           <div className="seg" role="group" aria-label="View">
             <button type="button" aria-pressed={!list} onClick={() => setView("tiles")}>Tiles</button>
             <button type="button" aria-pressed={list} onClick={() => setView("list")}>List</button>
           </div>
         </div>
+        <p className="turn" role="status">{turn(items)}</p>
+        <div className="prompt">
+          <code>{prompt()}</code>
+          <CopyButton text={prompt()} label="Copy prompt" className={claude ? "primary" : ""} next={PASTE} />
+        </div>
       </section>
       <section ref={board} className={`board ${list ? "list" : ""}`} aria-label="Feedback items">
-        {(narrow ? NARROW_ORDER : COLUMNS).map((c) => <Col key={c.key} col={c} items={items.filter((i) => columnOf(i) === c.key)} list={list} />)}
+        {COLUMNS.map((c) => <Col key={c.key} col={c} items={items.filter((i) => columnOf(i) === c.key)} list={list} />)}
       </section>
     </>
   );
@@ -253,26 +256,26 @@ export function FeedbackListScreen({ index }: { index: StudioIndex }) {
 const EXPLAIN: Record<FeedbackStatus, string> = {
   open: `Copy the command and paste it in Claude Code. When Claude has made the change, this item moves to ${STATE.processed}.`,
   processed: "Check the change in your app. If it is right, mark it done. If not, send it back to Claude for another pass.",
-  done: `${STATE.closed}: you marked this done. Reopen it if the problem comes back.`,
-  wontfix: `${STATE.closed}: you let this one go. Reopen it to hand it to Claude again.`,
+  done: "Reopen it if the problem comes back.",
+  wontfix: "Reopen it to hand it to Claude again.",
 };
+// A closed item is off the way, so it says so in one line instead of a stepper (D44). The file records no closing date.
+const CLOSED: Partial<Record<FeedbackStatus, string>> = { done: "Closed. You marked this done.", wontfix: "Closed. You marked this won't fix." };
 
-// The item's place, in the column names: a won't-fix item never reached Check Claude's change, so it skips that step.
+// The item's place on its way, in the column names: each step a dot over its name, so the steps stay one row and a
+// long name wraps under its own dot (D44).
 function Steps({ status }: { status: FeedbackStatus }) {
-  const steps: string[] = status === "wontfix" ? [STATE.open, `${STATE.closed}: won't fix`] : [STATE.open, STATE.processed, STATE.closed];
-  const on = status === "open" ? 0 : status === "processed" ? 1 : steps.length - 1;
+  const steps = [STATE.open, STATE.processed, STATE.closed];
+  const on = status === "open" ? 0 : 1;
   return (
-    <div className="steps3" role="group" aria-label={`Status: ${steps[on]}`}>
+    <ol className="steps3" aria-label={`Status: ${steps[on]}`}>
       {steps.map((w, n) => (
-        <span key={w}>{/* a bar and the step after it wrap together */}
-          {n > 0 && <span className="bar" />}
-          <span className={n === on ? "on" : ""} aria-current={n === on ? "step" : undefined}>
-            <span className="dot">{n + 1}</span>
-            {w}
-          </span>
-        </span>
+        <li key={w} className={n === on ? "on" : ""} aria-current={n === on ? "step" : undefined}>
+          <span className="dot">{n + 1}</span>
+          <span>{w}</span>
+        </li>
       ))}
-    </div>
+    </ol>
   );
 }
 
@@ -285,7 +288,11 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
   const [copied, setCopied] = useState<Copy>();
   const menu = useRef<HTMLDetailsElement>(null);
   const busy = useRef(false);
+  // The text last saved here, for the "Saved" line; another item starts with none.
+  const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => setText(item.text), [item.text]);
+  useEffect(() => setSaved(null), [item.id]);
+  const rest = afterTitle(item.text);
 
   // An unsaved edit to the text holds every way off the page (links, j / k, Esc, a reload) until the developer agrees.
   const dirty = fr?.status === "open" && text.trim() !== item.text.trim();
@@ -313,14 +320,15 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
     setError("");
     f().catch((e) => setError(reason(e)));
   };
-  const status = (s: FeedbackStatus) => act(() => feedbackApi("PATCH", item.id, { status: s }));
+  // Every change confirms in the toast with Undo (D44).
+  const status = (s: FeedbackStatus) => act(() => setStatus([item], s));
   // Mark done, then on to the next change to check, or back to the board when none is left; the toast says which (D43).
   const done = act(async () => {
     if (busy.current) return;
     busy.current = true;
     try {
       const n = nextToCheck(index.feedback, item.id);
-      await markDone([item.id], n?.id ?? null);
+      await setStatus([item], "done", n?.id ?? null);
       if (n) navigate({ to: "/feedback/$feedbackId", params: { feedbackId: n.id } });
       else navigate({ to: "/feedback" });
     } finally {
@@ -386,7 +394,8 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
                   <button type="button" className="btn" onClick={status("open")}>Send back to Claude</button>
                 </>
               )}
-              {(fr.status === "done" || fr.status === "wontfix") && <button type="button" className="btn primary" onClick={status("open")}>Reopen</button>}
+              {/* a closed item is quiet: plain buttons, nothing to do unless it comes back (D44) */}
+              {(fr.status === "done" || fr.status === "wontfix") && <button type="button" className="btn" onClick={status("open")}>Reopen</button>}
               {fr.status === "done" && <button type="button" className="btn" onClick={status("processed")}>Check it again</button>}
             </span>
           )}
@@ -424,7 +433,11 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
           <div className="side2">
             <header className="fbhead">
               {title}
-              <Steps status={fr.status} />
+              {CLOSED[fr.status] ? (
+                <p className="closedline">{fr.status === "done" && <Check />}{CLOSED[fr.status]}</p>
+              ) : (
+                <Steps status={fr.status} />
+              )}
               <p className="meta">{EXPLAIN[fr.status]}</p>
               <div className="mono meta">
                 {item.id} · {fr.capture} ·{" "}
@@ -449,16 +462,25 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
                 )}
               </section>
             )}
-            <form className="fbnote" onSubmit={(e) => (e.preventDefault(), act(() => feedbackApi("PATCH", item.id, { text }))())}>
-              <label htmlFor="fbtext">What should change</label>
-              <textarea id="fbtext" value={text} readOnly={fr.status !== "open"} onChange={(e) => setText(e.target.value)} />
-              {fr.status === "open" && (
+            {fr.status === "open" ? (
+              <form className="fbnote" onSubmit={(e) => (e.preventDefault(), act(() => feedbackApi("PATCH", item.id, { text }).then(() => setSaved(text)))())}>
+                <label htmlFor="fbtext">What should change</label>
+                <textarea id="fbtext" value={text} onChange={(e) => setText(e.target.value)} />
                 <div className="actions">
                   <button type="submit" className="btn" disabled={!dirty || !text.trim()}>Save text</button>
-                  {dirty && <p className="meta" role="status">The text has changes you have not saved.</p>}
+                  {/* always there, so a screen reader hears "Saved" as well as the unsaved warning (D44) */}
+                  <p className="meta" role="status">{textNote({ text, stored: item.text, saved, path: item.path })}</p>
                 </div>
-              )}
-            </form>
+              </form>
+            ) : (
+              // Text that can no longer change reads as text; the title already says its first line (D44).
+              rest && (
+                <section className="fbnote" aria-labelledby="fbtext-h">
+                  <h2 id="fbtext-h">What should change</h2>
+                  <p className="fbtext">{rest}</p>
+                </section>
+              )
+            )}
           </div>
           <figure className="stage">
             {fr.capture === "recording" ? (

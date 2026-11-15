@@ -203161,7 +203161,7 @@ async function body3(req) {
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
-var Change = external_exports.strictObject({ status: external_exports.enum(FEEDBACK_STATUSES).optional(), text: external_exports.string().optional() });
+var Change = external_exports.strictObject({ status: external_exports.enum(FEEDBACK_STATUSES).optional(), text: external_exports.string().optional(), note: external_exports.string().optional() });
 var WindowAction = external_exports.discriminatedUnion("action", [
   external_exports.strictObject({ action: external_exports.enum(["open", "close", "stop", "discard-draft"]) }),
   external_exports.strictObject({ action: external_exports.literal("save-draft"), text: external_exports.string(), pngs: external_exports.array(external_exports.string()).optional() })

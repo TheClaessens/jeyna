@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { FeedbackItem } from "../feedback.js";
-import { nextToCheck, pageTitle, turn, yourTurn } from "./app/derive.js";
+import { afterTitle, changed, nextToCheck, pageTitle, textNote, turn, undoOf, yourTurn } from "./app/derive.js";
 import type { StudioIndex } from "./types.js";
 
 const item = (id: string, status?: "open" | "processed" | "done" | "wontfix", text = `Text of ${id}\nmore`): FeedbackItem => ({
@@ -31,6 +31,38 @@ test("after Mark done the next item is the next one to check in board order (new
   expect(nextToCheck(items, "FB-003")?.id).toBe("FB-001");
   expect(nextToCheck(items, "FB-001")?.id).toBe("FB-005");
   expect(nextToCheck([item("FB-001", "processed"), item("FB-002", "open")], "FB-001")).toBeUndefined();
+});
+
+test("a status change's toast says what happened and which column the item went to (D44)", () => {
+  expect(changed({ ids: ["FB-002"], from: "processed", to: "open" })).toBe("FB-002 sent back to Claude and moved to Waiting on Claude.");
+  expect(changed({ ids: ["FB-005"], from: "open", to: "wontfix" })).toBe("FB-005 marked won't fix and moved to Closed.");
+  expect(changed({ ids: ["FB-002"], from: "processed", to: "wontfix" })).toBe("FB-002 marked won't fix and moved to Closed.");
+  expect(changed({ ids: ["FB-003"], from: "done", to: "open" })).toBe("FB-003 reopened and moved to Waiting on Claude.");
+  expect(changed({ ids: ["FB-006"], from: "wontfix", to: "open" })).toBe("FB-006 reopened and moved to Waiting on Claude.");
+  expect(changed({ ids: ["FB-003"], from: "done", to: "processed" })).toBe("FB-003 moved back to Check Claude's change.");
+  // Mark done keeps D43's words, with where the item page went.
+  expect(changed({ ids: ["FB-007"], from: "processed", to: "done", next: "FB-002" })).toBe("FB-007 marked done. Now showing FB-002, the next change to check.");
+  expect(changed({ ids: ["FB-002"], from: "processed", to: "done", next: null })).toBe("FB-002 marked done. Nothing else to check, so you are back on the board.");
+  expect(changed({ ids: ["FB-002", "FB-007"], from: "processed", to: "done" })).toBe("2 items marked done.");
+});
+
+test("an undo puts back the status and Claude's note the item had before the change (D44)", () => {
+  expect(undoOf({ id: "FB-002", status: "processed", note: "Stacked the button." })).toEqual({ status: "processed", note: "Stacked the button." });
+  expect(undoOf({ id: "FB-005", status: "open" })).toEqual({ status: "open" });
+});
+
+test("read-only text shows what the title line does not already say (D44)", () => {
+  expect(afterTitle("Sign in button must be on screen\nIt is pushed off\n\nStack it.")).toBe("It is pushed off\n\nStack it.");
+  expect(afterTitle("Delete needs a confirm step")).toBe("");
+  expect(afterTitle("Delete needs a confirm step\n\n")).toBe("");
+});
+
+test("the line under the text box says whether the text is saved (D44)", () => {
+  expect(textNote({ text: "A", stored: "A", saved: null, path: "FB-001.md" })).toBe("");
+  expect(textNote({ text: "A b", stored: "A", saved: null, path: "FB-001.md" })).toBe("The text has changes you have not saved.");
+  expect(textNote({ text: "A b ", stored: "A", saved: "A b", path: "FB-001.md" })).toBe("Saved to .jeyna/feedback/FB-001.md.");
+  expect(textNote({ text: "A b", stored: "A b", saved: "A b", path: "FB-001.md" })).toBe("Saved to .jeyna/feedback/FB-001.md.");
+  expect(textNote({ text: "A b c", stored: "A b", saved: "A b", path: "FB-001.md" })).toBe("The text has changes you have not saved.");
 });
 
 const index = {

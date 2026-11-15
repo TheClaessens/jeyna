@@ -1,5 +1,6 @@
-// What the shell says about the index: the tab title of a page and the Feedback badge (D42).
-import type { FeedbackItem } from "../../feedback.js";
+// What the shell says about the index: the tab title of a page and the Feedback badge (D42); and the words of the
+// Feedback pages: whose turn it is, the toast after a status change and what its Undo sends back (D43, D44).
+import type { FeedbackItem, FeedbackStatus } from "../../feedback.js";
 import * as m from "../model.js";
 import type { StudioIndex } from "../types.js";
 
@@ -29,6 +30,33 @@ export function nextToCheck(items: FeedbackItem[], id: string): FeedbackItem | u
   const at = board.findIndex((i) => i.id === id);
   const after = [...board.slice(at + 1), ...board.slice(0, at)];
   return after.find((i) => i.front?.status === "processed");
+}
+
+// A status change confirms in the toast with Undo (D44). It says what happened and the column the item went to; Mark
+// done also says where an item page went next: the next change to check, or null for the board (D43).
+export type Change = { ids: string[]; from: FeedbackStatus; to: FeedbackStatus; next?: string | null };
+export function changed({ ids, from, to, next }: Change): string {
+  const who = ids.length === 1 ? ids[0] : m.plural(ids.length, "item");
+  if (to === "done") {
+    const then = next ? ` Now showing ${next}, the next change to check.` : next === null ? " Nothing else to check, so you are back on the board." : "";
+    return `${who} marked done.${then}`;
+  }
+  if (to === "wontfix") return `${who} marked won't fix and moved to ${STATE.closed}.`;
+  if (to === "open") return `${who} ${from === "processed" ? "sent back to Claude" : "reopened"} and moved to ${STATE.open}.`;
+  return `${who} moved back to ${STATE.processed}.`;
+}
+
+// What an Undo sends for one item: the status it had and Claude's note, which going back to open clears (D44).
+export type Before = { id: string; status: FeedbackStatus; note?: string };
+export const undoOf = (b: Before): { status: FeedbackStatus; note?: string } => ({ status: b.status, ...(b.note !== undefined && { note: b.note }) });
+
+// The text under the title once it can no longer be edited: the title is its first line, so only the rest (D44).
+export const afterTitle = (text: string) => text.split("\n").slice(1).join("\n").trim();
+
+// The line under an open item's text box: saved (the text matches what was last saved), unsaved changes, or nothing.
+export function textNote({ text, stored, saved, path }: { text: string; stored: string; saved: string | null; path: string }): string {
+  if (saved !== null && text.trim() === saved.trim()) return `Saved to .jeyna/feedback/${path}.`;
+  return text.trim() !== stored.trim() ? "The text has changes you have not saved." : "";
 }
 
 // The tab title: the page first, then the project, so a row of tabs reads at a glance.
