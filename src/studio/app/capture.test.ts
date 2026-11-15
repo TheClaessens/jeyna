@@ -7,7 +7,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 test("a write with the sidecar gone says the studio stopped and how to start it again", async () => {
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
-  const said = "I could not reach the studio sidecar. Run /jeyna:studio again, then retry.";
+  const said = "The studio sidecar does not answer, so nothing changed. Run /jeyna:studio again, then retry.";
   await expect(feedbackApi("POST", undefined, { text: "x" })).rejects.toThrow(said);
   await expect(windowApi({ action: "save-draft", text: "x" })).rejects.toThrow(said);
 });

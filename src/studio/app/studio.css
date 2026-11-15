@@ -124,11 +124,9 @@ button, select, textarea { font: inherit; color: inherit; }
 .runs .tag { margin-left: 8px; font-size: 12px; padding: 0 6px; vertical-align: 1px; }
 .runs a.aborted .pips, .runs a.aborted .pipbar { opacity: .3; }
 .side .end { margin-top: auto; display: flex; flex-direction: column; gap: 14px; }
-.side .foot { display: flex; align-items: flex-end; gap: 10px; padding: 0 6px; color: var(--meta); font-size: 12px; }
 .helpbtn { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text2); font: 500 13px var(--ui); cursor: pointer; text-align: left; }
 .helpbtn:hover { background: rgba(var(--ink-rgb), .04); color: var(--text); }
 .helpbtn kbd { margin-left: auto; }
-.side .foot img { width: 72px; image-rendering: pixelated; opacity: .9; }
 
 /* ── page ───────────────────────────────────────────── */
 .main { padding: 40px 56px 80px; display: flex; flex-direction: column; gap: 48px; min-width: 0; max-width: 1240px; }
@@ -399,6 +397,10 @@ details.more[open] summary::before { content: "▾ "; }
 .copyfail:empty { position: absolute; }
 .copyfail:not(:empty) { flex: 1 0 100%; order: 1; }
 .copyfail code { font: 13px var(--mono); }
+/* a copy button's words stacked in one cell: it keeps the width of the widest, so "Copied" moves nothing (D43) */
+.swap { display: inline-grid; justify-items: center; }
+.swap > * { grid-area: 1 / 1; }
+.swap > [aria-hidden] { visibility: hidden; }
 
 /* list view: the same board, one compact row per item */
 .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 10px; padding: 3px; gap: 2px; }
@@ -426,7 +428,14 @@ details.more[open] summary::before { content: "▾ "; }
 
 /* ── feedback item / live ───────────────────────────── */
 .item { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 36px; align-items: start; }
-.item > .side2 { display: flex; flex-direction: column; gap: 24px; }
+/* The words come first in the page, the capture second; side by side the capture takes the left column (D43). The
+   stage stays clear of the sticky bar, which is two rows below 1360 px. */
+.item > .stage { grid-column: 1; grid-row: 1; top: 140px; }
+.item > .side2 { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; gap: 24px; }
+.item .stage > a { display: block; max-width: 100%; }
+.fbhead { display: flex; flex-direction: column; gap: 12px; }
+.fbtitle { font: 600 26px/1.25 var(--ui); letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+.scrub a { color: var(--frost); }
 .film { display: flex; gap: 6px; width: 100%; overflow: hidden; border-radius: 3px; }
 .film i { flex: 1; height: 34px; border-radius: 3px; background: rgba(var(--ink-rgb), .08); cursor: pointer; }
 .film i.on { background: var(--frost); }
@@ -480,6 +489,7 @@ dialog.lightbox .jo { padding-top: 48px; }
 /* A narrow window: the hint wraps to two lines, and the image sits right under it so the panel has room below (D42). */
 @media (max-width: 600px) { dialog.lightbox .jo { place-items: start center; padding-top: 100px; } }
 .toast { position: fixed; right: 16px; bottom: 16px; z-index: 10; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 8px 8px 16px; background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 12px 32px var(--shot-shadow); font-size: 14px; }
+.toast .msg { flex: 1 1 16em; } /* a long message wraps in place; the buttons stay on its row */
 .toast a { color: var(--frost); }
 .toast code { font: 13px var(--mono); color: var(--text2); }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: toast-in .15s ease-out; } }
@@ -506,7 +516,7 @@ dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2p
 @media (max-width: 900px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 12px 16px; gap: 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .side h2, .runs, .side .foot { display: none; }
+  .side h2, .runs { display: none; }
   /* one row at 720: the ? alone, and the project's state word only when it is not the usual "watching" */
   .side .end { margin: 0 0 0 auto; }
   .helpbtn .hl, .proj:not(.off) .mono { display: none; }
@@ -525,6 +535,11 @@ dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2p
   .cell .lbl { display: block; font: 500 12px var(--mono); color: var(--meta); }
   .case, .item, .board, .ea.cols, .lower { grid-template-columns: minmax(0, 1fr); }
   .stage { position: static; }
+  /* a feedback item reads down: title and state, Claude's change, the text, then the capture at half the window (D43) */
+  .item > .stage, .item > .side2 { grid-column: 1; grid-row: auto; }
+  .item > .stage { padding: 18px; }
+  .item .stage img { max-height: 50vh; width: auto; }
+  .fbtitle { font-size: 22px; }
   .cards, .keys { grid-template-columns: minmax(0, 1fr); }
   .board.list { grid-template-columns: minmax(0, 1fr); }
   /* phone width: the steps read down, as beside phone evidence */
@@ -547,11 +562,17 @@ dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2p
 @media (max-width: 1360px) {
   .fnav .acts { order: 3; flex-basis: 100%; }
 }
+/* Between phone width and 900 px the top bar is one row whatever the state word: the project name gives way (D43). */
+@media (min-width: 601px) and (max-width: 900px) {
+  .side { flex-wrap: nowrap; }
+  .side .mark, .side .navs, .side .end { flex: none; }
+}
 @media (max-width: 600px) {
   /* phone width: the ? stays on the first row beside the project; the sections take the second */
   .side .end { order: 1; }
   .side .navs { order: 2; flex-basis: 100%; }
   .nextbtn .nt { display: none; }
+  .fnav .pager .pl { display: none; }
   .fnav .back { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
   .fnav .grow { display: none; }
   .thennow { grid-template-columns: minmax(0, 1fr); }

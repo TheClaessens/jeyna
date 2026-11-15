@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import type { FindingFront } from "../../validate.js";
 import * as m from "../model.js";
 import type { StudioIndex, StudioRun } from "../types.js";
+import { STATE } from "./derive.js";
 
 export type Section = "playtests" | "live" | "feedback";
 
@@ -72,31 +73,38 @@ const ICONS: Record<Section, ReactNode> = {
 // A retest is one scenario named "Retest <id>: <title>" (D31): its row names the finding it played.
 const retestOf = (s: NonNullable<StudioRun["session"]>) => (s.scenarios.length === 1 ? /^Retest (PT-[\w-]+):/.exec(s.scenarios[0].name)?.[1] : undefined);
 
+// What the project's state word means: said to a screen reader in the sidebar, in a tooltip, and in the help sheet,
+// so no one needs the pointer to learn it (D43).
+export const WATCHING = "The studio shows changes under .jeyna/ as they are written.";
+export const OFFLINE = "The studio sidecar does not answer. Run /jeyna:studio again.";
+
 export function Sidebar({ index, connected, section, runId, yours, onHelp }: { index: StudioIndex | null; connected: boolean; section: Section; runId?: string; yours: number; onHelp: () => void }) {
   const runs = index?.runs ?? [];
-  const idle = section === "live" && !!index && !index.window.open && !runs.some((r) => r.session?.status === "running");
   const here = (s: Section) => (section === s ? ("page" as const) : undefined);
+  const badge = `${yours} waiting on you, under ${STATE.processed} or as a file to fix`;
   return (
     <aside className="side">
       <Link to="/" className="mark" aria-label="Jeyna, home">
         <img src="/anchor.svg" alt="" />
         <b>Jeyna</b>
       </Link>
-      <span className={`proj ${connected ? "" : "off"}`} title={connected ? "The studio shows changes under .jeyna/ as they are written." : "The studio sidecar does not answer."}>
+      <span className={`proj ${connected ? "" : "off"}`} title={connected ? WATCHING : OFFLINE}>
         <span className={`diamond ${connected ? "" : "off"}`} aria-hidden="true" />
         <span className="name">{index?.app?.name ?? "this project"}</span>
         <span className="grow" />
         <span className="mono">{connected ? "watching" : "offline"}</span>
+        <span className="sr">: {connected ? WATCHING : OFFLINE}</span>
       </span>
       <nav className="navs" aria-label="Sections">
         <Link to="/" aria-current={here("playtests")}>{ICONS.playtests}Playtests</Link>
         <Link to="/feedback" aria-current={here("feedback")}>
           {ICONS.feedback}Feedback
-          {yours ? <span className="n" title={`${yours} waiting on you: Claude's work to check, or a file to fix`} aria-label={`${yours} waiting on you`}>{yours}</span> : null}
+          {yours ? <span className="n" title={badge} aria-label={badge}>{yours}</span> : null}
         </Link>
         <Link to="/live" aria-current={here("live")}>{ICONS.live}Live</Link>
       </nav>
-      <h2 id="runs-h">Runs</h2>
+      {/* A label, not a heading: the page's h1 comes first in the heading order; the nav takes its name from it (D43). */}
+      <h2 id="runs-h" role="none">Runs</h2>
       <nav className="runs" aria-labelledby="runs-h">
         {runs.map((r) => {
           const s = r.session;
@@ -112,12 +120,6 @@ export function Sidebar({ index, connected, section, runId, yours, onHelp }: { i
         {index && !runs.length && <span className="meta" style={{ padding: "0 10px" }}>No runs yet.</span>}
       </nav>
       <div className="end">
-        {idle && (
-          <div className="foot">
-            <Crab />
-            No run is playing and the app window is closed.
-          </div>
-        )}
         {/* Under 900 px only the ? shows, so the top bar stays one row; the name stays "Help and keys". */}
         <button type="button" className="helpbtn" onClick={onHelp} aria-label="Help and keys" aria-keyshortcuts="?" title="Help and keys (?)">
           <span className="hl">Help and keys</span> <kbd aria-hidden="true">?</kbd>
@@ -128,24 +130,30 @@ export function Sidebar({ index, connected, section, runId, yours, onHelp }: { i
 }
 
 // Copies text and says so for a moment; says so too when the browser refuses (a page without focus, a denied
-// permission), with the text to copy by hand. Either is announced.
+// permission), with the text to copy by hand. Either is announced, wherever the button sits (D43). The button holds
+// the width of its widest word, so the controls beside it do not move when it says "Copied".
+const COPY_WORDS = ["", "Copied", "failed"] as const;
 export function CopyButton({ text, label, className = "", ariaLabel }: { text: string; label: string; className?: string; ariaLabel?: string }) {
-  const [said, setSaid] = useState<"" | "Copied" | "failed">("");
+  const [said, setSaid] = useState<(typeof COPY_WORDS)[number]>("");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const say = (w: typeof said, ms: number) => {
     setSaid(w);
-    setTimeout(() => setSaid(""), ms);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setSaid(""), ms);
   };
+  useEffect(() => () => clearTimeout(timer.current), []);
   const copy = () => {
     const done = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error("no clipboard"));
     done.then(() => say("Copied", 1200), () => say("failed", 6000));
   };
+  const word = { "": label, Copied: "Copied", failed: "Could not copy" };
   return (
     <>
       <button type="button" className={`btn ${className}`} onClick={copy} title={text} aria-label={ariaLabel}>
-        {said === "Copied" ? "Copied" : said === "failed" ? "Could not copy" : label}
+        <span className="swap">{COPY_WORDS.map((w) => <span key={w} aria-hidden={w !== said || undefined}>{word[w]}</span>)}</span>
       </button>
-      <span className="copyfail" role="status">
-        {said === "failed" && <>I could not copy. Select <code>{text}</code> and copy it yourself.</>}
+      <span className={said === "failed" ? "copyfail" : "sr"} role="status">
+        {said === "failed" ? <>The browser did not allow the copy. Select <code>{text}</code> and copy it yourself.</> : said}
       </span>
     </>
   );
@@ -187,6 +195,7 @@ const KEYS = (mac: boolean): [string, [string[], string][]][] => {
       [["Enter"], "Open the item that has the focus"],
     ]],
     ["A feedback item", [
+      [["d"], `Mark done, under ${STATE.processed}; then the next change to check opens`],
       [["j", "k"], "Next and previous item in the same column"],
       [["Esc"], "Back to Feedback; first closes the ⋯ menu"],
       [["←", "→", "Home", "End"], "Step through a recording's frames, on its frame strip"],
@@ -240,7 +249,8 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
           <dt>Tester</dt><dd>The subagent that plays one scenario, case by case, each in its own browser.</dd>
           <dt>Finding</dt><dd>One thing a tester saw go wrong: a markdown file in the run's <code>findings/</code>, with its screenshots.</dd>
           <dt>Problem</dt><dd>A finding with its duplicates folded under it, shown as one card on a run.</dd>
-          <dt>Feedback item</dt><dd>A snap or recording plus what you wrote should change, for Claude to pick up with <code>/jeyna:feedback</code>.</dd>
+          <dt>Feedback item</dt><dd>A snap or recording plus what you wrote should change, for Claude to pick up with <code>/jeyna:feedback</code>. It is {STATE.open}, then {STATE.processed} once Claude has worked on it, then {STATE.closed} when you mark it done or won't fix.</dd>
+          <dt>Watching</dt><dd>{WATCHING} Offline: {OFFLINE}</dd>
         </dl>
         <p className="meta">
           More in the <a className="link" href={`${REPO}#readme`} target="_blank" rel="noreferrer">README</a> and the{" "}
