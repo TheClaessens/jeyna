@@ -199,16 +199,22 @@ export const vpName = (vp: string) => `${viewport(vp).label.toLowerCase()} ${vie
 const q = (s: string) => `“${s}”`;
 const SEV_WORD: Record<FindingFront["severity"], string> = { critical: "critical", major: "major", minor: "minor", note: "only a note" };
 
-// Jeyna's lead on a run page (D42): what to do first and why, in her voice ("I" only for what she did). Every clause
-// comes from the files: status, verdicts, severities, cases, the retested finding's status. `runs` is the index, for
-// a retest's finding.
-export function lead(run: StudioRun, runs: StudioRun[]): string | undefined {
+// Jeyna's lead on a run page (D42): what to do first and why, in her voice. It is shown only inside the speaker
+// component, the one place the studio says "I" (D43). Every clause comes from the files: status, verdicts,
+// severities, cases, the retested finding's status. `runs` is the index, for a retest's finding.
+// `says` is text with links to findings in it; `fix` is the problem to hand over first; `done` when nothing is left
+// to do here (a retest that passed, or every problem closed).
+export type Seg = string | { text: string; run: string; finding: string };
+export type Lead = { says: Seg[]; tone: "plain" | "done"; fix?: Problem };
+export const leadText = (says: Seg[]) => says.map((s) => (typeof s === "string" ? s : s.text)).join("");
+export function lead(run: StudioRun, runs: StudioRun[]): Lead | undefined {
   const s = run.session;
   if (!s) return undefined;
+  const plain = (...says: Seg[]): Lead => ({ says, tone: "plain" });
   const ps = problems(run);
   const findings = run.findings.filter(parsed).length;
   const judged = s.verdicts.length;
-  if (s.status === "running") return `I am playing this run: ${judged} of ${s.cases.length} cases have a verdict so far.`;
+  if (s.status === "running") return plain(`I am playing this run: ${judged} of ${s.cases.length} cases have a verdict so far.`);
   if (s.status === "aborted") {
     const unplayed = s.cases.length - judged;
     const played = !judged
@@ -216,22 +222,26 @@ export function lead(run: StudioRun, runs: StudioRun[]): string | undefined {
       : `This run was aborted. I played ${unplayed ? `${judged} of ${s.cases.length}` : `all ${judged}`} cases before it stopped, and their verdicts and the ${plural(findings, "finding")} below still hold.`;
     const rest = judged && unplayed ? ` The other ${unplayed} ${unplayed === 1 ? "was" : "were"} not played.` : "";
     const dups = ps.length > 1 && !run.findings.some((f) => f.front?.status === "duplicate") ? ` No duplicates are marked, so some of these ${ps.length} problems may be the same one.` : "";
-    return played + rest + dups;
+    return plain(played + rest + dups);
   }
   const retest = retestsIn(run)[0];
   if (retest) {
     const f = runs.find((r) => r.id === retest.of.run)?.findings.find((f) => f.id === retest.of.id);
-    const title = q(f?.title ?? retest.of.title);
+    const words = q(f?.title ?? retest.of.title);
+    const title: Seg = f ? { text: words, run: retest.of.run, finding: f.id } : words;
     const at = vpName(retest.viewport);
     if (retest.result === "pass") {
-      if (!f?.front || f.front.status === "fixed") return `${title} ${f?.front ? "is fixed: it passed" : "passed"} this retest at ${at}.`;
-      return `${title} passed this retest at ${at}, but ${retest.of.id} is still marked ${f.front.status}.`;
+      const done = (...says: Seg[]): Lead => ({ says, tone: s.status === "done" ? "done" : "plain" });
+      if (!f?.front || f.front.status === "fixed") return done(title, ` ${f?.front ? "is fixed: it passed" : "passed"} this retest at ${at}.`);
+      return done(title, ` passed this retest at ${at}, but ${retest.of.id} is still marked ${f.front.status}.`);
     }
     if (retest.result === "fail") {
-      const again = retest.findings.length ? `, and I recorded it again as ${retest.findings.join(", ")}` : "";
-      return `${title} is still there: this retest failed at ${at}${again}. Fix it, then retest ${retest.of.id} again.`;
+      const again: Seg[] = retest.findings.length
+        ? [", and I recorded it again as ", ...retest.findings.flatMap((id, i): Seg[] => [...(i ? [", "] : []), { text: id, run: run.id, finding: id }])]
+        : [];
+      return plain(title, ` is still there: this retest failed at ${at}`, ...again, `. Fix it, then retest ${retest.of.id} again.`);
     }
-    if (retest.result) return `This retest of ${title} was ${retest.result} at ${at}, so ${retest.of.id} keeps its status.`;
+    if (retest.result) return plain("This retest of ", title, ` was ${retest.result} at ${at}, so ${retest.of.id} keeps its status.`);
   }
   const open = ps.filter((p) => !p.closed);
   const fixed = ps.filter((p) => p.lead.front.status === "fixed").length;
@@ -239,18 +249,69 @@ export function lead(run: StudioRun, runs: StudioRun[]): string | undefined {
   if (open.length) {
     const [top, ...rest] = open;
     const verb = top.lead.front.kind === "question" ? "Look into" : "Fix";
-    return [
-      `${verb} ${q(top.lead.title ?? top.lead.id)} first.`,
+    const why = [
       `It is ${SEV_WORD[top.severity]} and was seen in ${top.cases.length} of ${plural(s.cases.length, "case")}.`,
       rest.length && `${rest.length} more ${rest.length === 1 ? "problem is" : "problems are"} open below.`,
       fixed && `${fixed} ${fixed === 1 ? "is" : "are"} fixed.`,
     ].filter(Boolean).join(" ");
+    return { says: [`${verb} `, { text: q(top.lead.title ?? top.lead.id), run: run.id, finding: top.lead.id }, ` first. ${why}`], tone: "plain", fix: top };
   }
-  if (ps.length) return `Nothing is left to fix here: ${[fixed && `${fixed} fixed`, wontfix && `${wontfix} marked won't fix`].filter(Boolean).join(" and ")}.`;
+  if (ps.length) return { says: [`Nothing is left to fix here: ${[fixed && `${fixed} fixed`, wontfix && `${wontfix} marked won't fix`].filter(Boolean).join(" and ")}.`], tone: "done" };
   const notPassed = s.verdicts.filter((v) => v.result !== "pass").length + s.cases.length - judged;
-  if (!notPassed) return `All ${plural(s.cases.length, "case")} passed and I recorded no problems.`;
-  return `I recorded no problems, but ${notPassed} of ${plural(s.cases.length, "case")} did not pass. Their verdict notes are with the cases below.`;
+  if (!notPassed) return plain(`All ${plural(s.cases.length, "case")} passed and I recorded no problems.`);
+  return plain(`I recorded no problems, but ${notPassed} of ${plural(s.cases.length, "case")} did not pass. Their verdict notes are with the cases below.`);
 }
+
+// A run as the finding bar and the retest pointer name it: "todos · 18 Oct, 09:46".
+export const runLabel = (run: StudioRun) => (run.session ? `${flowName(run.session)} · ${day(run.session.started)}, ${hm(run.session.started)}` : run.id);
+
+// On a retest run, what is left in the run the retested finding came from (D43): `/` opens the newest run, which after
+// a retest is the retest. Undefined when this is not a retest or that run is not in the index.
+export function stillOpen(run: StudioRun, runs: StudioRun[]): { run: string; label: string; open: number; text: string } | undefined {
+  const of = retestsIn(run)[0]?.of;
+  const source = of && runs.find((r) => r.id === of.run);
+  if (!source) return undefined;
+  const open = problems(source).filter((p) => !p.closed);
+  const self = open.some((p) => p.members.some((f) => f.id === of.id));
+  const text = !open.length
+    ? "Nothing else is open in the run it came from."
+    : self && open.length === 1
+      ? "This is the only problem still open in the run it came from."
+      : `${plural(open.length, "problem")} ${open.length === 1 ? "is" : "are"} still open in the run it came from${self ? ", this one included" : ""}.`;
+  return { run: source.id, label: runLabel(source), open: open.length, text };
+}
+
+// A done run that recorded problems and has none left open (D43). Its verdicts stand as played; this is the word the
+// score and the run's row add, so a run fixed since does not open on "5 of 6 failed" alone.
+export function resolved(run: StudioRun): "all fixed since" | "nothing open since" | undefined {
+  if (run.session?.status !== "done") return undefined;
+  const ps = problems(run);
+  if (!ps.length || ps.some((p) => !p.closed)) return undefined;
+  return ps.every((p) => p.lead.front.status === "fixed") ? "all fixed since" : "nothing open since";
+}
+
+// A run's row, the same in the sidebar and in the runs strip under 900 px (D43): a retest is named by the finding it
+// played and tagged, an aborted run is dimmed. A retest is one scenario named "Retest <id>:" (D31).
+export type RunRow = { when: string; flow: string; retest?: string; aborted: boolean };
+export function runRow(run: StudioRun): RunRow {
+  const s = run.session;
+  if (!s) return { when: run.id, flow: run.sessionError ? "session.json does not parse" : "no session.json", aborted: false };
+  const retest = s.scenarios.length === 1 ? /^Retest (PT-[\w-]+):/.exec(s.scenarios[0].name)?.[1] : undefined;
+  return { when: `${day(s.started)} · ${hm(s.started)}`, flow: `${retest ?? flowName(s)} · ${resolved(run) ?? outcome(s).text}`, ...(retest ? { retest } : {}), aborted: s.status === "aborted" };
+}
+
+// How many duplicates are folded into these problems.
+export const folded = (ps: Problem[]) => ps.reduce((n, p) => n + p.members.length - 1, 0);
+
+// The severity a finding page shows: its problem's, as the card does, and its own when that differs (D43).
+export function severityOf(ps: Problem[], f: Parsed): { problem: FindingFront["severity"]; own?: FindingFront["severity"] } {
+  const problem = ps[problemOf(ps, f.id)]?.severity ?? f.front.severity;
+  return problem === f.front.severity ? { problem } : { problem, own: f.front.severity };
+}
+
+// What "Copy for Claude" hands over from a finding page: the problem's lead finding, so a duplicate points at the
+// problem it folds into (D43).
+export const handoff = (ps: Problem[], f: Parsed): Parsed => ps[problemOf(ps, f.id)]?.lead ?? f;
 
 // The retest command for a finding. Ids repeat across runs of a flow and the playtest skill retests the newest run's
 // finding unless the request names a run, so a finding with a newer namesake gets its run named.
@@ -265,6 +326,42 @@ export const claudePrompt = (f: Parsed, path: string, retest: string) =>
   `Fix the problem Jeyna recorded in ${path} (${f.id}: ${q(f.title ?? f.id)}). ` +
   "The file has the steps to reproduce, what was expected and what happened instead. Leave the finding file as it is. " +
   `When the fix is in, tell me, and I will prove it with ${retest}: it replays those steps at ${vpName(f.front.viewport)} and marks the finding fixed when it passes.`;
+
+// A finding file's absolute path, as Copy for Claude names it.
+export const findingPath = (root: string, runId: string, path: string) => `${root}/.jeyna/playtests/${runId}/${path}`;
+
+// What "Copy the N open problems for Claude" puts on the clipboard (D43): one instruction, from the developer, naming
+// each open problem's finding file, the duplicates beside it, and the retest that proves its fix.
+export function claudeAllPrompt(run: StudioRun, open: Problem[], root: string, runs: StudioRun[]): string {
+  const one = open.length === 1;
+  const items = open.map((p, i) => {
+    const f = p.lead;
+    const dups = p.members.slice(1).map((d) => d.id);
+    return [
+      `${i + 1}. ${f.id}, ${p.severity}: ${q(f.title ?? f.id)}`,
+      `   File: ${findingPath(root, run.id, f.path)}`,
+      dups.length && `   Also recorded as ${and(dups)}, in the same folder.`,
+      `   Retest: ${retestCommand(runs, run.id, f.id)}, which replays its steps at ${vpName(f.front.viewport)}.`,
+    ].filter(Boolean).join("\n");
+  });
+  return (
+    (one
+      ? `Fix the open problem Jeyna recorded in run ${run.id}. Its finding file has the steps to reproduce, what was expected and what happened instead. Leave the finding file as it is.`
+      : `Fix the ${open.length} open problems Jeyna recorded in run ${run.id}, one at a time, most severe first. ` +
+        "Each finding file has the steps to reproduce, what was expected and what happened instead. Leave the finding files as they are.") +
+    `\n\n${items.join("\n")}\n\n` +
+    (one
+      ? "When the fix is in, tell me, and I will run its retest. A retest that passes marks that finding fixed."
+      : "After each fix, tell me which one is in, and I will run its retest. A retest that passes marks that finding fixed.")
+  );
+}
+
+// The retests a finding page lists: none when its only retest is the passing one the fixed banner already names (D43).
+export function listedRetests(runs: StudioRun[], runId: string, f: Parsed): Retest[] {
+  const rs = retestsOf(runs, runId, f.id);
+  const by = fixedBy(runs, runId, f)?.retest;
+  return rs.length === 1 && by && rs[0].run.id === by.run.id && rs[0].caseId === by.caseId ? [] : rs;
+}
 
 // The fixed state in words: when and at which viewport the retest passed, or only what the files know.
 export function fixedText(fix: { retest?: Retest; runId?: string }, note?: string): string {

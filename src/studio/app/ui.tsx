@@ -70,9 +70,6 @@ const ICONS: Record<Section, ReactNode> = {
   ),
 };
 
-// A retest is one scenario named "Retest <id>: <title>" (D31): its row names the finding it played.
-const retestOf = (s: NonNullable<StudioRun["session"]>) => (s.scenarios.length === 1 ? /^Retest (PT-[\w-]+):/.exec(s.scenarios[0].name)?.[1] : undefined);
-
 // What the project's state word means: said to a screen reader in the sidebar, in a tooltip, and in the help sheet,
 // so no one needs the pointer to learn it (D43).
 export const WATCHING = "The studio shows changes under .jeyna/ as they are written.";
@@ -107,13 +104,13 @@ export function Sidebar({ index, connected, section, runId, yours, onHelp }: { i
       <h2 id="runs-h" role="none">Runs</h2>
       <nav className="runs" aria-labelledby="runs-h">
         {runs.map((r) => {
-          const s = r.session;
-          const retest = s && retestOf(s);
+          // The row's label and state come from the model, the same as the runs strip under 900 px (D43).
+          const row = m.runRow(r);
           return (
-            <Link key={r.id} to="/runs/$runId" params={{ runId: r.id }} aria-current={r.id === runId ? "page" : undefined} title={r.id} className={s?.status === "aborted" ? "aborted" : undefined}>
-              <span className="when">{s ? `${m.day(s.started)} · ${m.hm(s.started)}` : r.id}{retest && <span className="tag">retest</span>}</span>
-              <span className="flow">{s ? `${retest ?? m.flowName(s)} · ${m.outcome(s).text}` : r.sessionError ? "session.json does not parse" : "no session.json"}</span>
-              <Pips session={s} />
+            <Link key={r.id} to="/runs/$runId" params={{ runId: r.id }} aria-current={r.id === runId ? "page" : undefined} title={r.id} className={row.aborted ? "aborted" : undefined}>
+              <span className="when">{row.when}{row.retest && <span className="tag">retest</span>}</span>
+              <span className="flow">{row.flow}</span>
+              <Pips session={r.session} />
             </Link>
           );
         })}

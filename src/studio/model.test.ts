@@ -196,45 +196,48 @@ test("problems of the same severity: the one seen in more cases first", () => {
   expect(m.problems(sample()).map((p) => [p.lead.id, p.cases.length])).toEqual([["PT-t-003", 3], ["PT-t-001", 3], ["PT-t-005", 2]]);
 });
 
+// The lead as one line of text, its links as their words.
+const say = (l?: m.Lead) => (l ? m.leadText(l.says) : undefined);
+
 test("Jeyna's lead says what to fix first and why, from the problems", () => {
-  expect(m.lead(sample(), [])).toBe("Fix “Title PT-t-003” first. It is critical and was seen in 3 of 6 cases. 2 more problems are open below.");
+  expect(say(m.lead(sample(), []))).toBe("Fix “Title PT-t-003” first. It is critical and was seen in 3 of 6 cases. 2 more problems are open below.");
   const fixedOne = sample("done", [seen("PT-t-011", "critical", { status: "fixed" })]);
-  expect(m.lead(fixedOne, [])).toBe("Fix “Title PT-t-003” first. It is critical and was seen in 3 of 6 cases. 2 more problems are open below. 1 is fixed.");
+  expect(say(m.lead(fixedOne, []))).toBe("Fix “Title PT-t-003” first. It is critical and was seen in 3 of 6 cases. 2 more problems are open below. 1 is fixed.");
   const question = { ...run, findings: [{ ...finding("PT-f-001", "note", "question") }] };
-  expect(m.lead(question, [])).toBe("Look into “Title PT-f-001” first. It is only a note and was seen in 1 of 2 cases.");
+  expect(say(m.lead(question, []))).toBe("Look into “Title PT-f-001” first. It is only a note and was seen in 1 of 2 cases.");
 });
 
 test("Jeyna's lead when nothing is open, while a run plays, and when it was aborted", () => {
-  expect(m.lead({ ...run, session: played("done", ["pass", "pass"]), findings: [] }, [])).toBe("All 2 cases passed and I recorded no problems.");
-  expect(m.lead({ ...run, session: played("done", ["pass", "blocked", "skipped"]), findings: [] }, [])).toBe(
+  expect(say(m.lead({ ...run, session: played("done", ["pass", "pass"]), findings: [] }, []))).toBe("All 2 cases passed and I recorded no problems.");
+  expect(say(m.lead({ ...run, session: played("done", ["pass", "blocked", "skipped"]), findings: [] }, []))).toBe(
     "I recorded no problems, but 2 of 3 cases did not pass. Their verdict notes are with the cases below.",
   );
   const closed = { ...run, findings: [seen("PT-f-001", "major", { status: "fixed" }), seen("PT-f-002", "minor", { status: "wontfix" })] };
-  expect(m.lead(closed, [])).toBe("Nothing is left to fix here: 1 fixed and 1 marked won't fix.");
-  expect(m.lead({ ...run, session: played("running", ["fail"], 6), findings: [] }, [])).toBe("I am playing this run: 1 of 6 cases have a verdict so far.");
-  expect(m.lead(sample("aborted"), [])).toBe(
+  expect(say(m.lead(closed, []))).toBe("Nothing is left to fix here: 1 fixed and 1 marked won't fix.");
+  expect(say(m.lead({ ...run, session: played("running", ["fail"], 6), findings: [] }, []))).toBe("I am playing this run: 1 of 6 cases have a verdict so far.");
+  expect(say(m.lead(sample("aborted"), []))).toBe(
     "This run was aborted. I played all 6 cases before it stopped, and their verdicts and the 8 findings below still hold.",
   );
   const unsorted = { ...run, session: played("aborted", ["fail", "fail"]), findings: [seen("PT-f-001", "major", { case: "c0" }), seen("PT-f-002", "major", { case: "c1" })] };
-  expect(m.lead(unsorted, [])).toBe(
+  expect(say(m.lead(unsorted, []))).toBe(
     "This run was aborted. I played all 2 cases before it stopped, and their verdicts and the 2 findings below still hold. No duplicates are marked, so some of these 2 problems may be the same one.",
   );
   const partly = { ...run, session: played("aborted", ["fail", "pass"], 6), findings: [seen("PT-f-001", "major", { case: "c0" })] };
-  expect(m.lead(partly, [])).toBe("This run was aborted. I played 2 of 6 cases before it stopped, and their verdicts and the 1 finding below still hold. The other 4 were not played.");
+  expect(say(m.lead(partly, []))).toBe("This run was aborted. I played 2 of 6 cases before it stopped, and their verdicts and the 1 finding below still hold. The other 4 were not played.");
 });
 
 test("Jeyna's lead on a retest run says what became of the finding it replayed", () => {
   const target = (status: string): StudioRun => ({ ...run, id: "2026-10-17-todos-2", findings: [{ ...finding("PT-todos-001", "minor", "a11y", status), title: "Password field has no label" }] });
   const pass = retestRun("2026-10-18-retest-todos", "2026-10-18T08:00:00.000Z", "pass");
-  expect(m.lead(pass, [target("fixed")])).toBe("“Password field has no label” is fixed: it passed this retest at desktop 1440×900.");
-  expect(m.lead(pass, [target("open")])).toBe("“Password field has no label” passed this retest at desktop 1440×900, but PT-todos-001 is still marked open.");
-  expect(m.lead(pass, [])).toBe("“Password field on sign-in has no label” passed this retest at desktop 1440×900.");
+  expect(say(m.lead(pass, [target("fixed")]))).toBe("“Password field has no label” is fixed: it passed this retest at desktop 1440×900.");
+  expect(say(m.lead(pass, [target("open")]))).toBe("“Password field has no label” passed this retest at desktop 1440×900, but PT-todos-001 is still marked open.");
+  expect(say(m.lead(pass, []))).toBe("“Password field on sign-in has no label” passed this retest at desktop 1440×900.");
   const fail = retestRun("2026-10-17-retest-todos", "2026-10-17T18:18:13.628Z", "fail");
-  expect(m.lead(fail, [target("open")])).toBe(
+  expect(say(m.lead(fail, [target("open")]))).toBe(
     "“Password field has no label” is still there: this retest failed at desktop 1440×900, and I recorded it again as PT-retest-todos-001. Fix it, then retest PT-todos-001 again.",
   );
   const blocked = retestRun("2026-10-17-retest-todos", "2026-10-17T18:18:13.628Z", "blocked");
-  expect(m.lead(blocked, [target("open")])).toBe("This retest of “Password field has no label” was blocked at desktop 1440×900, so PT-todos-001 keeps its status.");
+  expect(say(m.lead(blocked, [target("open")]))).toBe("This retest of “Password field has no label” was blocked at desktop 1440×900, so PT-todos-001 keeps its status.");
 });
 
 test("the retest command names the run when a newer run reuses the finding id (the skill takes the newest)", () => {
@@ -273,4 +276,102 @@ test("the hit map in words, and alt text that says what a screenshot shows", () 
 test("finding chips in the contact sheet name the problem a duplicate folds into, once", () => {
   const ps = m.problems(sample());
   expect(m.problemsFor(ps, ["PT-t-010", "PT-t-009", "PT-t-003", "PT-t-999"]).map((p) => p.lead.id)).toEqual(["PT-t-005", "PT-t-003"]);
+});
+
+test("the lead links the problem to fix first and hands it over; a done run reads as done (D43)", () => {
+  const l = m.lead(sample(), [])!;
+  expect(l.says[1]).toEqual({ text: "“Title PT-t-003”", run: "r", finding: "PT-t-003" });
+  expect(l.fix?.lead.id).toBe("PT-t-003");
+  expect(l.tone).toBe("plain");
+  const closed = { ...run, findings: [seen("PT-f-001", "major", { status: "fixed" })] };
+  expect(m.lead(closed, [])?.tone).toBe("done");
+  expect(m.lead(closed, [])?.fix).toBeUndefined();
+  expect(m.lead(sample("aborted"), [])?.fix).toBeUndefined();
+});
+
+test("a retest's lead links the finding it replayed and what it recorded again", () => {
+  const target: StudioRun = { ...run, id: "2026-10-17-todos-2", findings: [{ ...finding("PT-todos-001", "minor", "a11y"), title: "Password field has no label" }] };
+  const fail = m.lead(retestRun("2026-10-17-retest-todos", "2026-10-17T18:18:13.628Z", "fail"), [target])!;
+  expect(fail.says).toContainEqual({ text: "“Password field has no label”", run: "2026-10-17-todos-2", finding: "PT-todos-001" });
+  expect(fail.says).toContainEqual({ text: "PT-retest-todos-001", run: "2026-10-17-retest-todos", finding: "PT-retest-todos-001" });
+  expect(fail.tone).toBe("plain");
+  expect(m.lead(retestRun("2026-10-18-retest-todos", "2026-10-18T08:00:00.000Z", "pass"), [target])?.tone).toBe("done");
+  // no target in the index: the title is words only
+  expect(m.lead(retestRun("2026-10-18-retest-todos", "2026-10-18T08:00:00.000Z", "pass"), [])?.says.every((s) => typeof s === "string")).toBe(true);
+});
+
+test("on a retest run: how many problems are still open in the run it came from", () => {
+  const source = (statuses: string[]): StudioRun => ({
+    ...run, id: "2026-10-17-todos-2",
+    findings: statuses.map((st, i) => finding(`PT-todos-00${i + 1}`, "major", "bug", st)),
+  });
+  const pass = retestRun("2026-10-18-retest-todos", "2026-10-18T08:00:00.000Z", "pass");
+  const fail = retestRun("2026-10-17-retest-todos", "2026-10-17T18:18:13.628Z", "fail");
+  const label = `f · ${m.day(run.session!.started)}, ${m.hm(run.session!.started)}`;
+  expect(m.stillOpen(pass, [source(["fixed", "open", "open"])])).toEqual({ run: "2026-10-17-todos-2", label, open: 2, text: "2 problems are still open in the run it came from." });
+  expect(m.stillOpen(fail, [source(["open", "open", "wontfix"])])?.text).toBe("2 problems are still open in the run it came from, this one included.");
+  expect(m.stillOpen(fail, [source(["open"])])?.text).toBe("This is the only problem still open in the run it came from.");
+  expect(m.stillOpen(pass, [source(["fixed"])])?.text).toBe("Nothing else is open in the run it came from.");
+  expect(m.stillOpen(pass, [source(["fixed", "open"])])?.text).toBe("1 problem is still open in the run it came from.");
+  expect(m.stillOpen(pass, [])).toBeUndefined(); // the run is not in the index
+  expect(m.stillOpen(sample(), [])).toBeUndefined(); // not a retest
+});
+
+test("a done run whose problems are all closed resolves; the verdicts stay as they were", () => {
+  const all = { ...run, findings: [seen("PT-f-001", "major", { status: "fixed" }), seen("PT-f-002", "minor", { status: "fixed" })] };
+  expect(m.resolved(all)).toBe("all fixed since");
+  expect(m.resolved({ ...all, findings: [...all.findings, seen("PT-f-003", "minor", { status: "wontfix" })] })).toBe("nothing open since");
+  expect(m.resolved(sample())).toBeUndefined();
+  expect(m.resolved({ ...run, findings: [] })).toBeUndefined();
+  expect(m.resolved({ ...all, session: { ...run.session!, status: "aborted" } })).toBeUndefined();
+});
+
+test("a run's row in the sidebar and the runs strip: one label, one state", () => {
+  const started = run.session!.started;
+  const when = `${m.day(started)} · ${m.hm(started)}`;
+  expect(m.runRow(sample())).toEqual({ when, flow: "f · 5 of 6 failed", aborted: false });
+  expect(m.runRow(sample("aborted"))).toEqual({ when, flow: "f · aborted", aborted: true });
+  expect(m.runRow({ ...run, findings: [seen("PT-f-001", "major", { status: "fixed" })] }).flow).toBe("f · all fixed since");
+  const r = retestRun("2026-10-18-retest-todos", "2026-10-18T08:00:00.000Z", "pass");
+  expect(m.runRow(r)).toMatchObject({ flow: "PT-todos-001 · passed", retest: "PT-todos-001" });
+  expect(m.runRow({ ...run, id: "x", session: null, sessionError: "bad" })).toEqual({ when: "x", flow: "session.json does not parse", aborted: false });
+  expect(m.runRow({ ...run, id: "x", session: null })).toEqual({ when: "x", flow: "no session.json", aborted: false });
+});
+
+test("Copy the open problems: one instruction naming each file and how each fix gets proven", () => {
+  const ps = m.problems(sample()).filter((p) => !p.closed);
+  expect(m.claudeAllPrompt(sample(), ps, "/p", [])).toBe(
+    "Fix the 3 open problems Jeyna recorded in run r, one at a time, most severe first. " +
+      "Each finding file has the steps to reproduce, what was expected and what happened instead. Leave the finding files as they are.\n\n" +
+      "1. PT-t-003, critical: “Title PT-t-003”\n   File: /p/.jeyna/playtests/r/findings/PT-t-003.md\n   Also recorded as PT-t-008 and PT-t-009, in the same folder.\n   Retest: /jeyna:playtest PT-t-003, which replays its steps at phone 390×844.\n" +
+      "2. PT-t-001, major: “Title PT-t-001”\n   File: /p/.jeyna/playtests/r/findings/PT-t-001.md\n   Also recorded as PT-t-002 and PT-t-004, in the same folder.\n   Retest: /jeyna:playtest PT-t-001, which replays its steps at phone 390×844.\n" +
+      "3. PT-t-005, major: “Title PT-t-005”\n   File: /p/.jeyna/playtests/r/findings/PT-t-005.md\n   Also recorded as PT-t-010, in the same folder.\n   Retest: /jeyna:playtest PT-t-005, which replays its steps at phone 390×844.\n\n" +
+      "After each fix, tell me which one is in, and I will run its retest. A retest that passes marks that finding fixed.",
+  );
+  expect(m.claudeAllPrompt(sample(), ps.slice(0, 1), "/p", [])).toMatch(/^Fix the open problem Jeyna recorded in run r\. Its finding file has/);
+  expect(m.findingPath("/p", "r", "findings/PT-t-003.md")).toBe("/p/.jeyna/playtests/r/findings/PT-t-003.md");
+});
+
+test("duplicates folded into the open problems, counted", () => {
+  expect(m.folded(m.problems(sample()))).toBe(5);
+  expect(m.folded(m.problems({ ...run, findings: [seen("PT-f-001", "major", {})] }))).toBe(0);
+});
+
+test("a finding shows its problem's severity, its own beside it when they differ, and hands over the problem", () => {
+  const ps = m.problems(sample());
+  expect(m.severityOf(ps, ps[1].lead)).toEqual({ problem: "major", own: "minor" }); // PT-t-001, minor, with major duplicates
+  expect(m.severityOf(ps, ps[0].lead)).toEqual({ problem: "critical" });
+  const dup = ps[0].members.find((f) => f.id === "PT-t-009")!;
+  expect(m.severityOf(ps, dup)).toEqual({ problem: "critical", own: "major" });
+  expect(m.handoff(ps, dup).id).toBe("PT-t-003");
+  expect(m.handoff(ps, ps[1].lead).id).toBe("PT-t-001");
+});
+
+test("the retest list folds into the fixed banner when its only retest is the one that passed", () => {
+  const base = finding("PT-todos-001", "minor", "a11y", "fixed") as m.Parsed;
+  const pass = retestRun("2026-10-18-retest-todos", "2026-10-18T08:00:00.000Z", "pass");
+  const fail = retestRun("2026-10-17-retest-todos", "2026-10-17T18:18:13.628Z", "fail");
+  expect(m.listedRetests([pass], "2026-10-17-todos-2", base)).toEqual([]);
+  expect(m.listedRetests([pass, fail], "2026-10-17-todos-2", base).map((r) => r.run.id)).toEqual(["2026-10-17-retest-todos", "2026-10-18-retest-todos"]);
+  expect(m.listedRetests([fail], "2026-10-17-todos-2", finding("PT-todos-001", "minor", "a11y") as m.Parsed)).toHaveLength(1);
 });
