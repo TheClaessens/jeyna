@@ -203264,7 +203264,7 @@ data: ${payload}
     }
   }
   const asset = basename2(url2.pathname);
-  if (["app.js", "app.css", "anchor.svg", "crab.svg", "crab-day.svg"].includes(asset)) return sendFile(res, join5(assets, asset));
+  if (["app.js", "app.css", "jeyna.svg", "crab.svg", "crab-day.svg"].includes(asset)) return sendFile(res, join5(assets, asset));
   const font = /^\/fonts\/([\w-]+\.(?:woff2|txt))$/.exec(url2.pathname);
   if (font) return sendFile(res, join5(assets, "fonts", font[1]));
   return sendFile(res, join5(assets, "index.html"));

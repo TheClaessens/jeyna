@@ -73,7 +73,7 @@ await build({
   logLevel: "warning",
 });
 cpSync("src/studio/index.html", "plugin/studio/index.html");
-cpSync("docs/design/jeyna-anchor.svg", "plugin/studio/anchor.svg");
+cpSync("docs/design/jeyna-mark.svg", "plugin/studio/jeyna.svg");
 cpSync("docs/design/jeyna-the-crab.svg", "plugin/studio/crab.svg");
 // Day watch's crab sits on the light stage colour instead of the navy tile, so it reads as one of the studio's own
 // surfaces in the light theme (D42); the hair and eyes keep their colours.

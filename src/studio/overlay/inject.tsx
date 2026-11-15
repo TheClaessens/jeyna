@@ -224,12 +224,18 @@ function Capture() {
   );
 }
 
-// Jeyna's anchor, the studio's mark (docs/design/jeyna-anchor.svg), drawn in the pill's frost.
+// Jeyna's mark (docs/design/jeyna-mark.svg, D45): her crab in 12 x 8 pixels, drawn inline because the app window loads
+// nothing from the studio. The pill is always dark, so the hair stays white.
+const MARK: [string, number, number, number, number][] = [
+  ["#F2F3F5", 3, 0, 6, 1], ["#F2F3F5", 2, 1, 8, 1], ["#F2F3F5", 1, 2, 1, 2], ["#E3C77A", 10, 1, 1, 3], ["#D97757", 2, 2, 8, 3],
+  ["#0B1624", 4, 3, 1, 1], ["#0B1624", 7, 3, 1, 1], ["#D97757", 0, 4, 2, 1], ["#D97757", 10, 4, 2, 1], ["#2E5A8F", 2, 5, 8, 2],
+  ["#F4F2EC", 4, 5, 1, 1], ["#F4F2EC", 7, 5, 1, 1], ["#C9A24A", 5, 5, 2, 2], ["#D97757", 2, 7, 1, 1], ["#D97757", 4, 7, 1, 1],
+  ["#D97757", 7, 7, 1, 1], ["#D97757", 9, 7, 1, 1],
+];
 function Mark() {
   return (
-    <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="32" cy="10.5" r="6.5" />
-      <path d="M19 23H45M32 17V53M11 35C12.5 46.5 21 53 32 53C43 53 51.5 46.5 53 35M11 35C6.5 33.5 4 29.5 5 25.5M11 35C14 32 15.5 28.5 15 25M53 35C57.5 33.5 60 29.5 59 25.5M53 35C50 32 48.5 28.5 49 25" />
+    <svg viewBox="0 0 12 8" shapeRendering="crispEdges" aria-hidden="true">
+      {MARK.map(([fill, x, y, width, height], i) => <rect key={i} fill={fill} x={x} y={y} width={width} height={height} />)}
     </svg>
   );
 }

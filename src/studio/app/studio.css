@@ -91,7 +91,7 @@ code, dl.kv dd, .source { font-weight: var(--mono-w); }
 /* ── sidebar ─────────────────────────────────────────── */
 .side { background: var(--panel); border-right: 1px solid var(--line); padding: 22px 14px; display: flex; flex-direction: column; gap: 22px; position: sticky; top: 0; height: 100vh; min-width: 0; }
 .mark { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
-.mark img { width: 30px; height: 30px; }
+.mark img { height: 24px; width: auto; } /* 12 x 8 pixels (D45): a whole multiple of 8 keeps the pixels crisp */
 .mark b { font: 700 22px/1 var(--display); letter-spacing: -.02em; }
 .proj { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--text2); font-size: 13px; min-width: 0; }
 .proj .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -152,7 +152,7 @@ code, dl.kv dd, .source { font-weight: var(--mono-w); }
    bubble: the words carry the voice. */
 .speaker { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .speaker > .who { display: inline-flex; align-items: center; gap: 8px; font: 600 13px/1 var(--ui); color: var(--text2); }
-.speaker > .who img { width: 20px; height: 20px; flex: none; }
+.speaker > .who img { height: 16px; width: auto; flex: none; }
 /* Jeyna's lead on a run: what to fix first and why (D42), the hand-off for it, and on a retest what is still open */
 .say { gap: 10px; align-items: flex-start; }
 .say .line { display: flex; gap: 12px; align-items: flex-start; font: 500 20px/1.45 var(--ui); letter-spacing: -.005em; color: var(--text); max-width: 48ch; text-wrap: pretty; }

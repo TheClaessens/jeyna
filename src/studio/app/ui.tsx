@@ -113,7 +113,7 @@ export function Sidebar({ index, connected, section, runId, yours, onHelp }: { i
   return (
     <aside className="side">
       <Link to="/" className="mark" aria-label="Jeyna, home">
-        <img src="/anchor.svg" alt="" />
+        <img src="/jeyna.svg" alt="" />
         <b>Jeyna</b>
       </Link>
       <span className={`proj ${connected ? "" : "off"}`} title={connected ? WATCHING : OFFLINE}>

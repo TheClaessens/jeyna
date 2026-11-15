@@ -11,7 +11,7 @@
 .jw-pill button:hover, .jw-toast button:hover { background: rgba(234, 241, 248, .1); }
 .jw-pill button:focus-visible, .jw-toast button:focus-visible { outline: 2px solid #8FD3FF; outline-offset: 1px; }
 .jw-mark { padding: 4px 6px !important; color: #8FD3FF !important; }
-.jw-mark svg { width: 20px; height: 20px; display: block; }
+.jw-mark svg { height: 16px; width: auto; display: block; }
 .jw-toast { gap: 10px; padding-left: 14px; max-width: calc(100vw - 32px); flex-wrap: wrap; }
 .jw-toast code { font: 12px 'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: #8FD3FF; }
 .jw-error { color: #F0906F; }

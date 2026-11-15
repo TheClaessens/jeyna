@@ -312,7 +312,7 @@ function handle(req: IncomingMessage, res: ServerResponse) {
     }
   }
   const asset = basename(url.pathname);
-  if (["app.js", "app.css", "anchor.svg", "crab.svg", "crab-day.svg"].includes(asset)) return sendFile(res, join(assets, asset));
+  if (["app.js", "app.css", "jeyna.svg", "crab.svg", "crab-day.svg"].includes(asset)) return sendFile(res, join(assets, asset));
   // The fonts and their licences (D42), by bare file name.
   const font = /^\/fonts\/([\w-]+\.(?:woff2|txt))$/.exec(url.pathname);
   if (font) return sendFile(res, join(assets, "fonts", font[1]));

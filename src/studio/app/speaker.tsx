@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 export function Speaker({ className = "", children }: { className?: string; children: ReactNode }) {
   return (
     <div className={`speaker ${className}`}>
-      <p className="who"><img src="/anchor.svg" alt="" />Jeyna</p>
+      <p className="who"><img src="/jeyna.svg" alt="" />Jeyna</p>
       {children}
     </div>
   );

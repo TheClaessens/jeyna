@@ -1412,3 +1412,15 @@ A third critique of the studio (30 of 40, no P0 or P1, five P2s: the run's key p
 - The critique's questions: who speaks on Feedback and Live; why a finding is handed over as a paragraph and feedback as a command; what Live is for on day thirty; whether a fixed finding should open on its proof.
 - No search or filter for runs or feedback.
 - Whether to commit the studio to a formal accessibility standard. PRODUCT.md leaves it undecided; the shortcut switch answers WCAG 2.1.4 either way.
+
+## D45 · 2026-11-15 · Studio: Jeyna's crab is the mark (amends D38, D42, D43)
+
+- The anchor is gone. The studio's mark is Jeyna herself, her crab cut down to 12 × 8 pixels (`docs/design/jeyna-mark.svg`, shipped as `plugin/studio/jeyna.svg`): white hair with the blond strand, clay body with two eyes, claws, the admiral coat, four legs. The user asked for a Jeyna mark in place of the anchor. This reverses "the anchor stays the mark" (D38, D42).
+- It is used where the anchor was: beside the wordmark (24 px high), in the `Speaker` byline (16 px high), as the favicon, and inline in the Live window's pill (16 px high). Heights are whole multiples of 8 so the pixels stay crisp.
+- The mark has no tile. On a light ground its hair turns silver (`prefers-color-scheme` inside the SVG), because white hair would vanish there. The pill is always dark, so its copy keeps white hair.
+- The large crab on its tile (`crab.svg`, `crab-day.svg`) is unchanged and still shows only on empty pages.
+- `docs/design/jeyna-anchor.svg` and `plugin/studio/anchor.svg` are deleted.
+
+**Verified:** `npm run check`; the mark looked at in the sidebar, the top bar and the byline at 1440, 720 and 390 wide in both themes, in headless Chrome.
+
+**Pending live verification (developer, Claude Code 2.1.325):** the mark in the Live window's pill, which no agent has opened, and the favicon in a real browser tab.
