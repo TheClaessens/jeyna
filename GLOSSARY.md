@@ -14,7 +14,7 @@ The one glossary for Jeyna. Use these words in docs, code, issues and agent prom
 - **Flow**: a named set of scenarios for one area of the app, in `flows/<name>.md`. Usually first written by the loop at the end of an exploratory run (`save_flow`), then edited by people.
 - **Scenario**: one named path through a flow, with a description, a `Pass:` line and an optional `Account:` line (`none` or `consumes`).
 - **Reset**: the `app.reset` shell command in `jeyna.config.yaml`, run by `session_start` from the project root before every run so each run starts from the same app state. A failing command refuses the run. (D31)
-- **Retest**: an exploratory run that plays one finding: its Steps, judged against its Expected, at its viewport, with the account its tester had; started by `/jeyna:playtest PT-<slug>-<nnn>`. A `pass` marks the finding `fixed`. (D31, D32, D40)
+- **Retest**: an exploratory run that plays one finding: its Steps, judged against its Expected, at its viewport, with the account its tester had; started by `/jeyna:playtest PT-<slug>-<nnn>`. A `pass` marks the finding `fixed`. In the studio a fixed finding shows what that retest proved: its Expected, and its screenshot then and now with the region that differs outlined. (D31, D32, D40, D44)
 - **Slug**: the flow name or exploratory slug used in the run folder and finding ids. It never contains a colon. (D7)
 
 ## Who does the work
@@ -45,7 +45,7 @@ The one glossary for Jeyna. Use these words in docs, code, issues and agent prom
 
 ## Feedback
 
-- **Feedback item**: one capture plus the developer's text, `.jeyna/feedback/FB-<nnn>.md` beside its capture files, numbered across the project. Made in the studio; an item made on evidence names its run, evidence and finding. Status `open`, `processed` (Claude implemented it, a person still checks it), `done` (only by the developer, or by the agent on their explicit OK), `wontfix`. The studio names each state by whose turn it is: Waiting on Claude (`open`), Check Claude's change (`processed`), Closed (`done` or `wontfix`); the file statuses stay as they are. (D36, D43)
+- **Feedback item**: one capture plus the developer's text, `.jeyna/feedback/FB-<nnn>.md` beside its capture files, numbered across the project. Made in the studio; an item made on evidence names its run and evidence, and the finding when the screenshot is the finding's own (a retest's screenshot names none, D44). Status `open`, `processed` (Claude implemented it, a person still checks it), `done` (only by the developer, or by the agent on their explicit OK), `wontfix`. The studio names each state by whose turn it is: Waiting on Claude (`open`), Check Claude's change (`processed`), Closed (`done` or `wontfix`); the file statuses stay as they are. Every status change in the studio can be undone from its toast. (D36, D43, D44)
 - **Capture**: a snap or a recording. Never changes once saved. (D36)
 - **Snap**: one PNG of exactly the selected region, from an evidence image or the Live window. (D36, D37)
 - **Recording**: ordered PNG frames with timestamps, one every 500 ms, at most 40; played back as a flipbook. Not a video, and not a clip. (D36)

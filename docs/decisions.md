@@ -1354,3 +1354,61 @@ A second critique of the studio (29 of 40, no P0 or P1, five P2s: no through-lin
 - The critique's minor observations: tiles that upscale small snaps, Report as raw markdown, the `/jeyna:feedback` chip that looks like a button and the read-only text box that keeps its border and resize handle, the native `confirm()` for Delete and for leaving unsaved, "Playtests" jumping to the newest run with no runs index, the aborted headline's sizes, and past and aborted pips at low contrast in Day watch. (The won't-fix stepper and the failed-copy dump were fixed in this round.)
 - A problem still has a different finding id in every run.
 - Whether Jeyna needs more presence than a byline.
+
+## D44 · 2026-11-15 · Studio: the third critique round (amends D36, D42, D43)
+
+A third critique of the studio (30 of 40, no P0 or P1, five P2s: the run's key pointing at the secondary hand-off, a fixed finding that does not point at the fix, feedback status changes without confirmation or undo, Feedback and Live laid out for the first visit, and a keyboard path that skips the actions with letter keys that cannot be turned off) was answered in two parts and one pass over the whole. Routes, file formats and feedback statuses are unchanged; the sidecar's feedback PATCH also takes `note`.
+
+**The run and the finding (amends D43)**
+
+- On a run, `c` copies the problem the lead says to fix first, the same meaning `c` has on a finding, and does nothing when the lead names none (an aborted run, a run with nothing open). `a` copies the open problems shown (`runKey` in `model.ts`). This reverses D43's `c` on a run: the critique found the key pointing at the secondary hand-off, and the developer chose the change.
+- Copy-all follows the severity filter in its label and in its clipboard text, for example "Copy the 2 critical problems for Claude" (`copyAllLabel`, `claudeAllPrompt(…, sev)`).
+- A fixed finding with Then and Now outlines where they differ, in both views. The outline is one bounding box from a pure pixel comparison (`shotdiff.ts`: a pixel differs when a colour channel moves by more than 24 of 255). There is no box when the sizes differ, when nothing differs, or when the box would cover 90% of the screenshot or more, and the sentence beside the switch says which. Separate changes collapse into one box. The developer chose to keep the flip in place over a side-by-side view. The ring is drawn in fixed colours, a dark ring under a light one, because the screenshot is its background in both themes.
+- A fixed finding states its Expected as "Proved by the retest" above the flip when a passing retest is known, drops its second copy of Then, and carries "Open full size" and "Give feedback on this screenshot" for the screenshot on show. Feedback on a retest's screenshot names no finding, since the sidecar refuses a finding id that is not in that run. The item page then names the run and the screenshot, each a link.
+- With "Proved by the retest" on show, the Expected box lower on the page is dropped: it said the same words a second time. "Actual, before the fix" stays beside the steps, as the one place the failure is still written down.
+- Steps to reproduce are a vertical list at every width and for every kind of evidence, at the developer's explicit request. Without a phone stage they sit beside Expected and Actual; in one column they are an unboxed list.
+- On a finding without a phone stage, "Details" sits under "Also seen in" in the left column, as it does beside a phone stage. It floated alone at the right before.
+
+**Feedback and Live (amends D42, D43)**
+
+- Every status change of a feedback item confirms in the Undo toast, which says what happened and which column the item went to (`changed()` in `derive.ts`). Mark done now names its column too: "FB-007 marked done and moved to Closed." Undo restores the status and Claude's note (`undoOf`).
+- A closed item shows one closed line in place of the stepper, and plain buttons. It shows no date, because the file records none. The stepper is dot-over-name columns, one row at every width.
+- Text that can no longer be edited renders as text, without its first line, which is the title (`afterTitle`). Saving the text confirms with the file's path (`textNote`). List rows have Mark done.
+- The board has one column order at every width, the developer's column first: Check Claude's change, Waiting on Claude, Closed (tiles 1.2 / 1.6 / 1, list 1.3 / 1 / 1). Its header is the title with the view switch, the turn line, and the command with its copy button. What feedback is lives in the empty state and the help sheet. The first item's top went from 376, 493 and 692 to 265, 300 and 372 at 1440, 720 and 390 wide.
+- Live is one status row, the window's keys on one line, one sentence and the profile line; the crab left Live. The developer chose to cut both pages back. The Undo toast is one row at every width (`.toast.undo`).
+
+**The keyboard (amends D42)**
+
+- "Skip to content" and every route change still focus the page's `h1`, so a screen reader hears the page's title where the focus lands. On a finding and on a feedback item the sticky bar comes before the `h1`, so Tab from that heading goes to the bar's first action (Copy for Claude, Mark done, Reopen…), or to its first control when it has no actions. From there Tab and Shift+Tab walk the bar in reading order, and Shift+Tab from the heading reaches the bar's last control by itself. It is one rule in the shell (`firstTab` in `main.tsx`) for any page with a `.fbar` before its heading.
+- Single-key shortcuts can be switched off. The switch is the first control after Close in the help sheet, on by default, and remembered in this browser's `localStorage`; there is no server state, and when storage is refused the switch still holds while the page is open. Off, the letter keys (`c`, `a`, `r`, `t`, `d`, `j`, `k`) do nothing, while `?`, Esc, Enter, Tab and keys with a modifier keep working. The key hints beside buttons and in the page footers hide with them (`data-letters="off"` on the shell), and so do `aria-keyshortcuts` and the "(j)" in the pagers' labels.
+- Whether a page key acts is one rule, `keyFree` in `derive.ts`, with a test: never while typing in a field, with a modifier held or a dialog open, and a single letter only while single-key shortcuts are on. `pageKey` in `ui.tsx` applies it, and every page handler uses it: the shell's `?`, the run, the finding, the fixed finding's `t`, the board and the item.
+- The capture overlay's keys are left as they are. `A`, the arrows, Enter and Esc act only inside its own dialog while a region is being selected, and change no data until the save. The Live window's keys all need ⌥⇧.
+
+**The help sheet (amends D42, D43)**
+
+- It is wider (up to 1120 px) and puts the Words beside the keys, Words first, so a first-time reader finds them without scrolling at 1440×900. Below 1000 px the Words come first in one column.
+- Words, one line each, in the glossary's meaning: flow, scenario, guided, case, verdict, tester, finding, problem, retest, feedback item, watching. New this round: scenario, flow, verdict, guided and retest.
+- Under the Words, what feedback is: "Snap or record your app on Live, or snap part of a finding's screenshot, and write what should change. Then hand the list to Claude with /jeyna:feedback; /jeyna:feedback-next hands over only the oldest."
+- The keys, by page, now with the run's `c` and `a`; the board's `j`, `k` and Enter; Esc on a toast; and in the app window `A` for the whole window, Esc to cancel, the arrows to move the selection and ⌥ with an arrow to resize it. The README and glossary links come last, so Tab goes from Close to the switch.
+- The backdrop dims the page in both themes: a fixed dark scrim, where the ink tint lightened the page in Night watch.
+
+**Seams**
+
+- Key caps draw ⌥ ⇧ ⌘ ↩ and the arrows from the system UI face, at the letters' size. The system's mono drew them small, most visibly on Live's key line.
+- The item page and the finding page keep one skeleton: the same sticky bar, the page 48 px under it, and one section-label recipe (`.fbnote h2` joined it this round).
+- The closed line reads `STATE.closed`, so the feedback states keep one name each.
+
+**Verified**: `npm run check`, `claude plugin validate ./plugin` and `claude plugin validate .`. In headless Chrome against a studio on copies of the staged data sets (seven runs with a fixed finding, both kinds of retest and ten feedback items; the same without feedback; a run with everything fixed): every route at 1440×900, 720×900 and 390×844, dark and light, before and after this pass. The first problem card on the latest run stays at y 382 (1440) and 500 (720); the first board item's box stays at 264, 290 and 362 (1440, 720, 390). The impeccable detector on the latest and root runs, the aborted run with the Critical filter on, both retest runs, a phone and a desktop finding, the fixed finding in Then and Now, Feedback as tiles, as a list and empty, an open, a processed and both kinds of closed item, Live with and without feedback, and with the lightbox (a line typed), the help sheet and an Undo toast open, dark and light at all three sizes: 126 scans before this pass and 126 after, nothing reported either time. The `straggler` on the item's state line that the critique found was already gone before this pass. The source scan on the studio's files is clean. Scripted keyboard walks: from the skip link, Tab three times and Shift+Tab back on a run, a finding, a fixed finding, the board, an item to check, a closed item and Live; and through both loops with single-key shortcuts on and then off (run `j` / `k` / Enter, `c` on a run whose lead names a fix and on an aborted one, `a` with the Critical filter on and its clipboard text, finding `c`, `r`, `j`, `k` and Esc back onto its card, the fixed finding's `t`, the board list's `j` / `k` / Enter and a row's Mark done and Undo, an item's `d` and Undo, Send back and its Undo with Claude's note back, Won't fix from the ⋯ menu and its Undo, Reopen and its Undo, Give feedback on this screenshot (A, a line, ⌘↩, the toast, Esc), feedback on the fixed finding's Now screenshot, `?` and the switch by Tab and Space). Off, every letter key did nothing, Esc, Enter and `?` still worked, and the switch held across a reload. The earlier focus repros (`final2/repro.mjs`, and `v2/undo.mjs` held and natural with Mark done's new words) pass. `docs/screenshots/studio-run.jpg` is re-captured from a copy of `sample-app/.jeyna`.
+
+**Pending live verification** (developer, Claude Code 2.1.325). Restart `/jeyna:studio` first: the studio bundle changed.
+
+- Everything D42 and D43 list for the headed Live window, which no agent has opened yet, now also the Live page's status row while a window is open, recording and capturing.
+- Screen-reader output for the route change, Tab from a heading to its bar, the toasts, the "Saved" line, the outline's sentence and the help sheet's switch.
+- The copy flows in a real, headed browser.
+
+**Left open**
+
+- The critique's other minor observations: letterboxed phone thumbnails on problem cards, the diamond's four meanings, content pinned left at 1920, the pager naming only the next title, the 20, 22 and 26 px sizes in one fold, the crab's hard corners, Report as raw markdown and the three native confirm dialogs.
+- The critique's questions: who speaks on Feedback and Live; why a finding is handed over as a paragraph and feedback as a command; what Live is for on day thirty; whether a fixed finding should open on its proof.
+- No search or filter for runs or feedback.
+- Whether to commit the studio to a formal accessibility standard. PRODUCT.md leaves it undecided; the shortcut switch answers WCAG 2.1.4 either way.
