@@ -5,7 +5,7 @@ import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import * as m from "../model.js";
 import { pageTitle, yourTurn } from "./derive.js";
-import { FeedbackListScreen, FeedbackScreen } from "./feedback.js";
+import { DoneToast, FeedbackListScreen, FeedbackScreen } from "./feedback.js";
 import { FindingScreen } from "./finding.js";
 import { LiveScreen } from "./live.js";
 import { RunScreen } from "./run.js";
@@ -83,10 +83,12 @@ function Root() {
         {index && !connected && (
           <p className="stale" role="status">
             The studio sidecar stopped answering. This page shows the files as they were at {m.hm(index.generated)} and may be out of date.
-            I keep trying to reconnect; if it does not come back, run <span className="mono">/jeyna:studio</span> again.
+            The page keeps trying to reconnect. If it does not come back, run <span className="mono">/jeyna:studio</span> again.
           </p>
         )}
         {index ? <Outlet /> : <p className="meta">{connected ? "Reading .jeyna/…" : "Connecting to the studio sidecar…"}</p>}
+        {/* Here, not on a page, so it outlives the move to the next item without taking the focus twice (D43). */}
+        <DoneToast />
       </main>
       <span className="sr" role="status">{said}</span>
       {help && <HelpSheet onClose={() => setHelp(false)} />}

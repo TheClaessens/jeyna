@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { FeedbackItem } from "../feedback.js";
-import { pageTitle, yourTurn } from "./app/derive.js";
+import { nextToCheck, pageTitle, turn, yourTurn } from "./app/derive.js";
 import type { StudioIndex } from "./types.js";
 
 const item = (id: string, status?: "open" | "processed" | "done" | "wontfix", text = `Text of ${id}\nmore`): FeedbackItem => ({
@@ -15,6 +15,22 @@ const item = (id: string, status?: "open" | "processed" | "done" | "wontfix", te
 test("your turn counts what waits on the developer: processed items to check and broken items to fix, never Claude's open ones", () => {
   expect(yourTurn([item("FB-001", "open"), item("FB-002", "processed"), item("FB-003", "done"), item("FB-004", "wontfix"), item("FB-005"), item("FB-006", "processed")])).toBe(3);
   expect(yourTurn([item("FB-001", "open")])).toBe(0);
+});
+
+test("the board's turn line uses the column names: the developer's turn first, then a file to fix, then Claude's", () => {
+  expect(turn([item("FB-001", "processed"), item("FB-002", "processed"), item("FB-003"), item("FB-004", "open"), item("FB-005", "done")])).toBe(
+    "Check Claude's change: 2 items. 1 file does not parse; fix or delete it. Waiting on Claude: 1 item.",
+  );
+  expect(turn([item("FB-001", "done"), item("FB-002"), item("FB-003")])).toBe("Nothing waits for your check. 2 files do not parse; fix or delete them. Nothing waits on Claude.");
+});
+
+test("after Mark done the next item is the next one to check in board order (newest first), wrapping round; none when it was the last", () => {
+  const items = [item("FB-001", "processed"), item("FB-002", "open"), item("FB-003", "processed"), item("FB-004"), item("FB-005", "processed"), item("FB-006", "done")];
+  // Board order is newest first: FB-005, FB-003, FB-001 wait for a check.
+  expect(nextToCheck(items, "FB-005")?.id).toBe("FB-003");
+  expect(nextToCheck(items, "FB-003")?.id).toBe("FB-001");
+  expect(nextToCheck(items, "FB-001")?.id).toBe("FB-005");
+  expect(nextToCheck([item("FB-001", "processed"), item("FB-002", "open")], "FB-001")).toBeUndefined();
 });
 
 const index = {

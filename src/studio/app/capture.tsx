@@ -21,7 +21,7 @@ async function write(url: string, method: string, data?: unknown) {
   try {
     res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: data === undefined ? undefined : JSON.stringify(data) });
   } catch {
-    throw new Error("I could not reach the studio sidecar. Run /jeyna:studio again, then retry.");
+    throw new Error("The studio sidecar does not answer, so nothing changed. Run /jeyna:studio again, then retry.");
   }
   const out = await res.json().catch(() => null);
   if (!res.ok) throw new Error(out?.error ?? `The studio sidecar answered ${res.status} ${res.statusText}, so nothing changed. Try again.`);
@@ -171,6 +171,7 @@ export function Flipbook({ frames, alt }: { frames: { file: string; ms: number }
         <span>{s(frames[i].ms)} / {s(frames[frames.length - 1].ms)}</span>
         <span className="grow" />
         <span>frame {i + 1} of {frames.length}</span>
+        <a href={captureUrl(frames[i].file)} target="_blank" rel="noreferrer">Open frame ↗</a>
       </div>
       <div
         className="film"
