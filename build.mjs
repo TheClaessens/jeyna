@@ -1,7 +1,7 @@
 // Bundles src/server.ts into the committed plugin/server/jeyna-mcp.mjs (D13, probe P1), and the studio
 // (sidecar + UI) into plugin/studio/ (D34). Developers run neither npm nor a build: the plugin ships the output.
 import { build } from "esbuild";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 // esbuild writes each bundled module's path into the bundle, and pnpm nests packages under
 // node_modules/.pnpm/<name>@<version>/node_modules/: fold that to npm's node_modules/ so the committed
@@ -79,13 +79,14 @@ cpSync("docs/design/jeyna-the-crab.svg", "plugin/studio/crab.svg");
 // surfaces in the light theme (D42); the hair and eyes keep their colours.
 writeFileSync("plugin/studio/crab-day.svg", readFileSync("docs/design/jeyna-the-crab.svg", "utf8").replace('fill="#0E1F38"', 'fill="#C9D5E2"'));
 
-// The studio's three faces, served by the sidecar itself so the page asks no other host for anything (D42): the latin
+// The studio's two faces, served by the sidecar itself so the page asks no other host for anything (D42): the latin
 // subset of each variable font from its @fontsource-variable package (build time only, D13), with its OFL licence.
+// The folder is emptied first so a face that was swapped out does not linger in the plugin.
+rmSync("plugin/studio/fonts", { recursive: true, force: true });
 mkdirSync("plugin/studio/fonts", { recursive: true });
 for (const [pkg, file] of [
-  ["geist", "geist-latin-wght-normal.woff2"],
-  ["geist-mono", "geist-mono-latin-wght-normal.woff2"],
-  ["bricolage-grotesque", "bricolage-grotesque-latin-opsz-normal.woff2"],
+  ["atkinson-hyperlegible-next", "atkinson-hyperlegible-next-latin-wght-normal.woff2"],
+  ["atkinson-hyperlegible-mono", "atkinson-hyperlegible-mono-latin-wght-normal.woff2"],
 ]) {
   cpSync(`node_modules/@fontsource-variable/${pkg}/files/${file}`, `plugin/studio/fonts/${file}`);
   cpSync(`node_modules/@fontsource-variable/${pkg}/LICENSE`, `plugin/studio/fonts/OFL-${pkg}.txt`);

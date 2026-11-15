@@ -1,16 +1,18 @@
 /* Jeyna studio: Night watch (dark) and Day watch (light), one design picked by prefers-color-scheme (D38).
    Deep-water navy, frost for "clear", clay for "trouble" (blue/orange is the colour-blind-safe pair), screenshots on a
    darker light-table stage. Only the tokens below differ between the themes; every rule after them uses tokens.
-   The three faces are files the sidecar serves (D42): the latin subset of each variable font, OFL licences beside them.
+   One superfamily, two files the sidecar serves (D42, D43): Atkinson Hyperlegible Next for the UI, the numerals and the
+   wordmark, Atkinson Hyperlegible Mono for ids, commands, paths and keys; the latin subset of each variable font, OFL
+   licences beside them. Drawn for low-vision readers: 0 O, 1 l I and the slashed zero stay apart at 12 px. Glyphs the
+   subset lacks (⌥ ⇧ ⌘ ↩ ← → ↑ ↓ ⋯) come from the system fallback.
    Two scales (D42); a new rule picks from them, and overlay.css keeps its literals on the same steps:
    - type, px: 12 · 13 · 14 · 15 (body) · 18 · 20 · 22 · 26 · 32 · 40 (page heading) · 56 · 68 (the score). Relative
      sizes (em) only for marks inside text.
    - radius, px: 3 (pips, swatches) · 6 (kbd, tags, menu rows) · 10 (controls, thumbnails) · 14 (--r: callouts, panels)
      · 18 (cards, the stage, dialogs) · 24 (the Live card); 50% for dots, 999px for pills. A corner inside a bordered
      box takes the box's radius less the border (17 in an 18 card). */
-@font-face { font-family: 'Geist'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(/fonts/geist-latin-wght-normal.woff2) format('woff2'); }
-@font-face { font-family: 'Geist Mono'; font-style: normal; font-weight: 100 900; font-display: swap; src: url(/fonts/geist-mono-latin-wght-normal.woff2) format('woff2'); }
-@font-face { font-family: 'Bricolage Grotesque'; font-style: normal; font-weight: 200 800; font-display: swap; src: url(/fonts/bricolage-grotesque-latin-opsz-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible Next'; font-style: normal; font-weight: 200 800; font-display: swap; src: url(/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Atkinson Hyperlegible Mono'; font-style: normal; font-weight: 200 800; font-display: swap; src: url(/fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2'); }
 :root {
   --ground: #0A1422; --panel: #0F1D30; --raised: #15263D; --stage: #060D17;
   --line: rgba(234, 241, 248, .09); --line2: rgba(234, 241, 248, .18);
@@ -28,9 +30,9 @@
   --frost-hover: #A8DDFF;               /* the primary button under the pointer */
   --card-shadow: none;                  /* white cards need a lift in Day watch only */
   --r: 14px;
-  --display: 'Bricolage Grotesque', 'Geist', sans-serif;
-  --ui: 'Geist', system-ui, sans-serif;
-  --mono: 'Geist Mono', ui-monospace, monospace;
+  --display: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --ui: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {

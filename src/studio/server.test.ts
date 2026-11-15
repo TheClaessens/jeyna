@@ -176,12 +176,16 @@ test("evidence is served from the run folder and nothing outside it", async () =
   const html = await (await fetch(`${url}/`)).text();
   const css = await (await fetch(`${url}/app.css`)).text();
   expect(`${html}\n${css}`).not.toMatch(/(https?:)?\/\/(?!www\.w3\.org\/)[a-z0-9.-]+\.[a-z]{2,}\//i);
-  for (const f of css.match(/\/fonts\/[\w-]+\.woff2/g) ?? []) {
+  // Every font the stylesheet names or the page preloads (D43: the two Atkinson Hyperlegible faces, both preloaded).
+  const fonts = (s: string) => [...new Set(s.match(/\/fonts\/[\w-]+\.woff2/g) ?? [])].sort();
+  expect(fonts(html)).toEqual(fonts(css));
+  for (const f of fonts(css)) {
     const font = await fetch(`${url}${f}`);
     expect([f, font.status, font.headers.get("content-type")]).toEqual([f, 200, "font/woff2"]);
   }
-  expect(css.match(/\/fonts\/[\w-]+\.woff2/g)?.length).toBe(3);
-  expect(await (await fetch(`${url}/fonts/OFL-geist.txt`)).text()).toContain("SIL Open Font License");
+  expect(fonts(css).length).toBe(2);
+  for (const pkg of ["atkinson-hyperlegible-next", "atkinson-hyperlegible-mono"])
+    expect(await (await fetch(`${url}/fonts/OFL-${pkg}.txt`)).text()).toContain("SIL Open Font License");
   expect((await fetch(`${url}/fonts/${encodeURIComponent("../jeyna-studio.mjs")}`)).headers.get("content-type")).toContain("text/html"); // the UI, not the file
   expect((await fetch(`${url}/crab-day.svg`)).headers.get("content-type")).toBe("image/svg+xml");
   // report.md, when the run has one, as text; none is a 404, not the page.
