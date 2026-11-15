@@ -375,3 +375,43 @@ test("the retest list folds into the fixed banner when its only retest is the on
   expect(m.listedRetests([pass, fail], "2026-10-17-todos-2", base).map((r) => r.run.id)).toEqual(["2026-10-17-retest-todos", "2026-10-18-retest-todos"]);
   expect(m.listedRetests([fail], "2026-10-17-todos-2", finding("PT-todos-001", "minor", "a11y") as m.Parsed)).toHaveLength(1);
 });
+
+test("copy-all follows the severity filter: its label and its text cover the problems shown (D44)", () => {
+  const ps = m.problems(sample()).filter((p) => !p.closed);
+  expect(m.copyAllLabel(3)).toBe("Copy the 3 open problems for Claude");
+  expect(m.copyAllLabel(1)).toBe("Copy the open problem for Claude");
+  expect(m.copyAllLabel(2, "critical")).toBe("Copy the 2 critical problems for Claude");
+  expect(m.copyAllLabel(1, "major")).toBe("Copy the major problem for Claude");
+  expect(m.copyAllLabel(2, "note")).toBe("Copy the 2 problems marked note for Claude");
+  const majors = ps.filter((p) => p.severity === "major");
+  const text = m.claudeAllPrompt(sample(), majors, "/p", [], "major");
+  expect(text).toMatch(/^Fix the 2 open major problems Jeyna recorded in run r, one at a time\. Each finding file/);
+  expect(text).toContain("1. PT-t-001, major");
+  expect(text).not.toContain("PT-t-003");
+  expect(m.claudeAllPrompt(sample(), ps.slice(0, 1), "/p", [], "critical")).toMatch(/^Fix the open critical problem Jeyna recorded in run r\. Its finding file has/);
+});
+
+test("a run page's keys: c hands over the lead's problem, a copies the problems shown, j and k move (D44)", () => {
+  const both = { fix: true, all: true };
+  expect(m.runKey("c", both)).toBe("fix");
+  expect(m.runKey("a", both)).toBe("all");
+  expect(m.runKey("j", both)).toBe("next");
+  expect(m.runKey("k", both)).toBe("prev");
+  expect(m.runKey("c", { fix: false, all: true })).toBeUndefined(); // the lead names no problem to fix
+  expect(m.runKey("a", { fix: true, all: false })).toBeUndefined();
+  expect(m.runKey("A", both)).toBeUndefined();
+  expect(m.runKey("x", both)).toBeUndefined();
+});
+
+test("then and now: the finding's first screenshot and the last one of the retest that fixed it", () => {
+  const base = finding("PT-todos-001", "minor", "a11y", "fixed") as m.Parsed;
+  const shot = { ...base, front: { ...base.front, evidence: ["t1-390x844-2-added.png", "t1-390x844-3-after.png"] } } as m.Parsed;
+  const pass = retestRun("2026-10-18-retest-todos", "2026-10-18T08:00:00.000Z", "pass");
+  expect(m.thenNow([pass], "2026-10-17-todos-2", shot)).toMatchObject({
+    then: { run: "2026-10-17-todos-2", file: "t1-390x844-2-added.png" },
+    now: { run: "2026-10-18-retest-todos", file: "t1-1440x900-1-login.png" },
+  });
+  expect(m.thenNow([pass], "2026-10-17-todos-2", base)).toBeUndefined(); // no screenshot of its own
+  expect(m.thenNow([{ ...pass, evidence: [] }], "2026-10-17-todos-2", shot)).toBeUndefined(); // the retest left none
+  expect(m.thenNow([], "2026-10-17-todos-2", shot)).toBeUndefined(); // fixed, but no retest known
+});

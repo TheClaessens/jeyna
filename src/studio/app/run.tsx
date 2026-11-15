@@ -2,7 +2,7 @@
 // first and why), the run's own summary, what changed since the run before, the open problems (findings with their
 // duplicates folded in), the fixed ones, and the cases as a contact sheet of their last screenshots.
 import { Link } from "@tanstack/react-router";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as m from "../model.js";
 import type { StudioIndex, StudioRun } from "../types.js";
 import { Speaker } from "./speaker.js";
@@ -132,7 +132,7 @@ function Head({ index, run, problems, report, onReport }: { index: StudioIndex; 
 
 // Jeyna's lead (D42, D43): her sentence with the findings it names as links, the hand-off for the problem to fix
 // first, and on a retest run how much is still open in the run it came from.
-function Lead({ index, run }: { index: StudioIndex; run: StudioRun }) {
+function Lead({ index, run, btnRef }: { index: StudioIndex; run: StudioRun; btnRef: RefObject<HTMLButtonElement | null> }) {
   const [copy, setCopy] = useState<Copy>();
   const l = m.lead(run, index.runs);
   if (!l) return null;
@@ -153,7 +153,13 @@ function Lead({ index, run }: { index: StudioIndex; run: StudioRun }) {
             )}
           </span>
         </p>
-        {fix && retest && <CopyButton text={m.claudePrompt(fix, filePath(index, run, fix.path), retest)} what="top" label="Copy for Claude" className="primary" onCopy={setCopy} />}
+        {/* c, as on a finding: the run's key follows the lead (D44) */}
+        {fix && retest && (
+          <span className="act">
+            <CopyButton btnRef={btnRef} text={m.claudePrompt(fix, filePath(index, run, fix.path), retest)} what="top" label="Copy for Claude" className="primary" onCopy={setCopy} />
+            <kbd className="khint" title="Press c">c</kbd>
+          </span>
+        )}
       </div>
       {fix && retest && <CopyNote copy={copy}>Next: paste it into your Claude Code session. When Claude says the fix is in, run <span className="mono">{retest}</span>.</CopyNote>}
       {still && (
@@ -272,32 +278,15 @@ function Card({ index, run, p }: { index: StudioIndex; run: StudioRun; p: m.Prob
 }
 
 const LONG = 6; // from this many open problems, a severity filter appears
-function Problems({ index, run, problems }: { index: StudioIndex; run: StudioRun; problems: m.Problem[] }) {
-  const list = useRef<HTMLDivElement>(null);
-  const allBtn = useRef<HTMLButtonElement>(null);
-  const [sev, setSev] = useState<string>();
+function Problems({ index, run, problems, list, allBtn }: {
+  index: StudioIndex;
+  run: StudioRun;
+  problems: m.Problem[];
+  list: RefObject<HTMLDivElement | null>;
+  allBtn: RefObject<HTMLButtonElement | null>;
+}) {
+  const [picked, setSev] = useState<m.Problem["severity"]>();
   const [copy, setCopy] = useState<Copy>();
-  // j / k move the focus across the cards; Enter opens the focused one (it is a link); c copies the open problems.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
-      if (e.key === "c" && allBtn.current) {
-        allBtn.current.click();
-        e.preventDefault();
-        return;
-      }
-      if (e.key !== "j" && e.key !== "k") return;
-      const cards = [...(list.current?.querySelectorAll<HTMLAnchorElement>("a.prob") ?? [])];
-      if (!cards.length) return;
-      const at = cards.indexOf(document.activeElement as HTMLAnchorElement);
-      const to = at < 0 ? 0 : Math.max(0, Math.min(cards.length - 1, at + (e.key === "j" ? 1 : -1)));
-      cards[to].focus();
-      cards[to].scrollIntoView({ block: "nearest" });
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   // Back from a finding: focus its card, so j continues from there.
   useEffect(() => {
     if (returnTo?.run !== run.id) return;
@@ -315,6 +304,8 @@ function Problems({ index, run, problems }: { index: StudioIndex; run: StudioRun
   const fixed = problems.filter((p) => p.lead.front.status === "fixed");
   const wontfix = problems.filter((p) => p.lead.front.status === "wontfix");
   const sevs = m.SEVERITIES.map((k) => [k, open.filter((p) => p.severity === k).length] as const).filter(([, n]) => n);
+  const filter = open.length >= LONG && sevs.length > 1;
+  const sev = filter ? picked : undefined; // a filter that has gone filters nothing
   const shown = sev ? open.filter((p) => p.severity === sev) : open;
   const vps = s ? [...new Set(s.cases.map((c) => m.viewport(c.viewport).label.toLowerCase()))] : [];
   const folded = m.folded(open);
@@ -327,16 +318,10 @@ function Problems({ index, run, problems }: { index: StudioIndex; run: StudioRun
               <span className="px">{open.length}</span>{open.length === 1 ? "problem" : "problems"} open
               {!!folded && <span className="meta">{m.plural(folded, "duplicate")} folded in</span>}
             </h2>
-            {/* The hand-off for every open problem, on the heading's row (D43). */}
+            {/* The hand-off for the open problems shown, on the heading's row (D43); the filter narrows it (D44). */}
             <span className="act">
-              <CopyButton
-                btnRef={allBtn}
-                text={m.claudeAllPrompt(run, open, index.root, index.runs)}
-                what="all"
-                label={open.length === 1 ? "Copy the open problem for Claude" : `Copy the ${open.length} open problems for Claude`}
-                onCopy={setCopy}
-              />
-              <kbd className="khint" title="Press c">c</kbd>
+              <CopyButton btnRef={allBtn} text={m.claudeAllPrompt(run, shown, index.root, index.runs, sev)} what="all" label={m.copyAllLabel(shown.length, sev)} onCopy={setCopy} />
+              <kbd className="khint" title="Press a">a</kbd>
             </span>
             {/* At the right of the row, the legend over the key hint, when the row has room; else one line of their
                 own under it (D42, D43). */}
@@ -349,7 +334,7 @@ function Problems({ index, run, problems }: { index: StudioIndex; run: StudioRun
               <span className="khint"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> opens</span>
             </span>
           </div>
-          {open.length >= LONG && sevs.length > 1 && (
+          {filter && (
             <div className="tools">
               <span className="seg" role="group" aria-label="Show problems of severity">
                 <button type="button" aria-pressed={!sev} onClick={() => setSev(undefined)}>All {open.length}</button>
@@ -435,18 +420,42 @@ function Cases({ run, problems }: { run: StudioRun; problems: m.Problem[] }) {
 export function RunScreen({ index, run }: { index: StudioIndex; run: StudioRun }) {
   const problems = m.problems(run);
   const [report, setReport] = useState(false);
+  const fixBtn = useRef<HTMLButtonElement>(null);
+  const allBtn = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  // The run's keys (m.runKey, D44): c the lead's Copy for Claude, a copy the problems shown, j / k move the focus
+  // across the cards; Enter opens the focused one (it is a link).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || document.querySelector("dialog[open]")) return;
+      const k = m.runKey(e.key, { fix: !!fixBtn.current, all: !!allBtn.current });
+      if (k === "fix") fixBtn.current?.click();
+      else if (k === "all") allBtn.current?.click();
+      else if (k) {
+        const cards = [...(list.current?.querySelectorAll<HTMLAnchorElement>("a.prob") ?? [])];
+        if (!cards.length) return;
+        const at = cards.indexOf(document.activeElement as HTMLAnchorElement);
+        const to = at < 0 ? 0 : Math.max(0, Math.min(cards.length - 1, at + (k === "next" ? 1 : -1)));
+        cards[to].focus();
+        cards[to].scrollIntoView({ block: "nearest" });
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
     <>
       <Strip index={index} run={run} />
       <section className="top">
         <Head index={index} run={run} problems={problems} report={report} onReport={() => setReport(!report)} />
         {report && <Report run={run} />}
-        <Lead index={index} run={run} />
+        <Lead index={index} run={run} btnRef={fixBtn} />
         {run.session?.summary && <Summary text={run.session.summary} />}
         <Since run={run} />
         <Attention run={run} />
       </section>
-      <Problems index={index} run={run} problems={problems} />
+      <Problems index={index} run={run} problems={problems} list={list} allBtn={allBtn} />
       <Cases run={run} problems={problems} />
     </>
   );

@@ -1,7 +1,8 @@
 // Studio · Finding: the case file. The hand-off sits at the top beside previous and next (D42): Copy for Claude and
 // Copy retest, each with a key, and a lasting next-step line after a copy. A fixed finding says so first, with the
-// retest that proved it and then-and-now screenshots; any finding lists its retests. Expected and Actual are the hero,
-// then the steps to reproduce, beside or above the screenshot on its stage; the other findings of the same problem.
+// retest that proved it, what it proved and then-and-now screenshots; any finding lists its retests. Expected and
+// Actual are the hero, then the steps to reproduce as a vertical list (D44), the screenshot on its stage, and the
+// other findings of the same problem.
 // j / k step through the problems in the run screen's order, Esc goes back. Give feedback on a screenshot opens it
 // full size to select a region and write what should change (D36, D37).
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -9,7 +10,8 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import * as m from "../model.js";
 import type { StudioFinding, StudioIndex, StudioRun } from "../types.js";
 import { EvidenceLightbox, SavedToast } from "./capture.js";
-import { Attention, evidenceUrl, filePath, rememberFinding } from "./run.js";
+import { type DiffBox, diffBox, diffNote } from "../shotdiff.js";
+import { Attention, evidenceUrl, filePath, plain, rememberFinding } from "./run.js";
 import { Speaker } from "./speaker.js";
 import { Check, type Copy, CopyButton, CopyNote, Cross, Sev, useMedia, V } from "./ui.js";
 
@@ -20,15 +22,44 @@ const none = (html?: string) => !html || /^<p>None given\.?<\/p>$/.test(html.tri
 const quiet = (e: KeyboardEvent) =>
   e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "") || !!document.querySelector("dialog[open]");
 
-// The fixed state, in Jeyna's words: what fixed it and a link to the retest run. When both have a screenshot, Then and
-// Now share one stage the width of the page, switched by a button or t, each opening full size (D43).
-function Fixed({ index, run, finding }: { index: StudioIndex; run: StudioRun; finding: m.Parsed }) {
+// Where Then and Now differ (D44): both screenshots read from canvases (same origin, so not tainted) and compared by
+// diffBox. Undefined while it reads.
+function useDiff(a?: string, b?: string) {
+  const [d, setD] = useState<{ diff: DiffBox | "error"; w: number; h: number }>();
+  useEffect(() => {
+    if (!a || !b) return;
+    let live = true;
+    setD(undefined);
+    const load = (src: string) => {
+      const i = new Image();
+      i.src = src;
+      return i.decode().then(() => i);
+    };
+    const pixels = (i: HTMLImageElement) => {
+      const c = document.createElement("canvas");
+      [c.width, c.height] = [i.naturalWidth, i.naturalHeight];
+      const g = c.getContext("2d")!;
+      g.drawImage(i, 0, 0);
+      return g.getImageData(0, 0, c.width, c.height);
+    };
+    Promise.all([load(a), load(b)])
+      .then(([x, y]) => live && setD({ diff: diffBox(pixels(x), pixels(y)), w: x.naturalWidth, h: x.naturalHeight }))
+      .catch(() => live && setD({ diff: "error", w: 0, h: 0 }));
+    return () => void (live = false);
+  }, [a, b]);
+  return d;
+}
+
+// The fixed state, in Jeyna's words: what fixed it and a link to the retest run. Then the claim the retest proved
+// (Expected), and when both have a screenshot, Then and Now on one stage the width of the page, switched by a button
+// or t (D43), with the region where they differ outlined in both views and a sentence saying what the outline means,
+// or why there is none (D44). Open full size and Give feedback act on the screenshot on show.
+function Fixed({ index, run, finding, onFeedback }: { index: StudioIndex; run: StudioRun; finding: m.Parsed; onFeedback: (shot: m.Shot) => void }) {
   const fix = m.fixedBy(index.runs, run.id, finding);
   const [show, setShow] = useState<"then" | "now">("now");
-  const r = fix?.retest;
-  const then = finding.front.evidence[0];
-  const now = r && m.lastEvidence(r.run.evidence, r.caseId);
-  const both = !!(then && now && r);
+  const tn = m.thenNow(index.runs, run.id, finding);
+  const both = !!tn;
+  const d = useDiff(tn && evidenceUrl(tn.then.run, tn.then.file), tn && evidenceUrl(tn.now.run, tn.now.file));
   useEffect(() => {
     if (!both) return;
     const onKey = (e: KeyboardEvent) => {
@@ -41,12 +72,14 @@ function Fixed({ index, run, finding }: { index: StudioIndex; run: StudioRun; fi
   }, [both]);
   if (!fix) return null;
   const named = fix.runId && index.runs.some((x) => x.id === fix.runId) ? fix.runId : undefined;
-  const link = r?.run.id ?? named;
-  const shots = then && now && r && {
-    then: { url: evidenceUrl(run.id, then), alt: `Then: ${m.shotAlt(finding.front.scenario, finding.front.viewport, then)}`, cap: `${m.day(run.session?.started ?? finding.front.created)}, this run` },
-    now: { url: evidenceUrl(r.run.id, now), alt: `Now: ${m.shotAlt(finding.front.scenario, r.viewport, now)}`, cap: `${m.day(r.when)}, the retest that passed` },
+  const link = fix.retest?.run.id ?? named;
+  const shots = tn && {
+    then: { ...tn.then, url: evidenceUrl(tn.then.run, tn.then.file), alt: `Then: ${m.shotAlt(finding.front.scenario, finding.front.viewport, tn.then.file)}`, cap: `${m.day(run.session?.started ?? finding.front.created)}, this run` },
+    now: { ...tn.now, url: evidenceUrl(tn.now.run, tn.now.file), alt: `Now: ${m.shotAlt(finding.front.scenario, tn.retest.viewport, tn.now.file)}`, cap: `${m.day(tn.retest.when)}, the retest that passed` },
   };
   const v = m.viewport(finding.front.viewport);
+  const box = d && d.diff !== "error" && !("none" in d.diff) ? d.diff : undefined;
+  const claim = fix.retest && !none(finding.sections.Expected) && plain(finding.sections.Expected);
   return (
     <section className="fixedstate" aria-labelledby="fixed-h">
       <Speaker>
@@ -57,6 +90,7 @@ function Fixed({ index, run, finding }: { index: StudioIndex; run: StudioRun; fi
           </p>
         )}
       </Speaker>
+      {claim && <p className="claim">Proved by the retest: <b>{claim}</b></p>}
       {shots && (
         <div className="thennow">
           <div className="tnbar">
@@ -66,10 +100,22 @@ function Fixed({ index, run, finding }: { index: StudioIndex; run: StudioRun; fi
             </span>
             <kbd className="khint" title="Press t">t</kbd>
             <span className="cap">{shots[show].cap}</span>
+            {d && <span className="tnnote">{diffNote(d.diff)}</span>}
           </div>
           <a className={`tnframe ${v.tall ? "tall" : ""}`} style={{ "--ar": `${v.w} / ${v.h}` } as CSSProperties} href={shots[show].url} target="_blank" rel="noreferrer" title="Open full size in a new tab">
             {(["then", "now"] as const).map((k) => <img key={k} src={shots[k].url} alt={`${shots[k].alt} (opens full size in a new tab)`} hidden={show !== k} />)}
+            {/* The outline in the screenshot's own pixels: the viewBox maps like object-fit: contain, and the stroke
+                keeps its screen width. A dark ring under a light one reads on light and dark screenshots alike. */}
+            {box && d && (
+              <svg className="tnmark" viewBox={`0 0 ${d.w} ${d.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                {["o", "i"].map((k) => <rect key={k} className={k} x={box.x - 4} y={box.y - 4} width={box.w + 8} height={box.h + 8} rx="6" vectorEffect="non-scaling-stroke" />)}
+              </svg>
+            )}
           </a>
+          <div className="tnfoot">
+            <a href={shots[show].url} target="_blank" rel="noreferrer" className="link">Open full size ↗</a>
+            <button type="button" className="btn" onClick={() => onFeedback(shots[show])}>Give feedback on this screenshot</button>
+          </div>
         </div>
       )}
     </section>
@@ -234,29 +280,33 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
   const parsedFinding = { ...finding, front: fr };
   const past = fr.status === "fixed";
 
+  // A fixed finding with Then and Now shows its first screenshot there; the stage keeps any others (D44).
+  const tn = m.thenNow(index.runs, run.id, parsedFinding);
+  const shots = tn ? fr.evidence.slice(1) : fr.evidence;
+  const feedback = (s: m.Shot) => setLightbox({ run: s.run, evidence: s.file, finding: s.run === run.id ? finding.id : "" }); // a retest's screenshot: no finding of its run
   const ea = (
-    <div className={`ea ${vp.tall ? "" : "cols"}`}>
+    <div className="ea">
       <div className="box expected"><h2><Check />Expected</h2><Html html={finding.sections.Expected} /></div>
       {/* Once fixed, Actual is what was wrong before the fix: retitled and quiet (D43). */}
       <div className={`box actual ${past ? "past" : ""}`}><h2><Cross />{past ? "Actual, before the fix" : "Actual"}</h2><Html html={finding.sections.Actual} /></div>
     </div>
   );
   const steps = (
-    <div className={`steps ${vp.tall ? "" : "across"}`}>
+    <div className="steps">
       <h2>Steps to reproduce</h2>
       <Html html={finding.sections.Steps} />
     </div>
   );
-  const stage = (
+  const stage = (!tn || !!shots.length) && (
     <figure className={`stage ${vp.tall ? "" : "wide"}`}>
-      {fr.evidence.length ? (
-        fr.evidence.map((e) => (
+      {shots.length ? (
+        shots.map((e) => (
           <div key={e} className="shot">
             <a href={evidenceUrl(run.id, e)} target="_blank" rel="noreferrer" className={vp.tall ? "tall" : "wide"} title="Open full size in a new tab">
               <img src={evidenceUrl(run.id, e)} alt={`${m.shotAlt(fr.scenario, fr.viewport, e)} (opens full size in a new tab)`} />
             </a>
             <figcaption className="cap"><span title={e}>{m.shotAlt(fr.scenario, fr.viewport, e)}</span><a href={evidenceUrl(run.id, e)} target="_blank" rel="noreferrer">Open full size ↗</a></figcaption>
-            <button type="button" className="btn" style={vp.tall ? { alignSelf: "stretch", justifyContent: "center" } : undefined} onClick={() => setLightbox({ run: run.id, evidence: e, finding: finding.id })}>
+            <button type="button" className="btn" style={vp.tall ? { alignSelf: "stretch", justifyContent: "center" } : undefined} onClick={() => feedback({ run: run.id, file: e })}>
               Give feedback on this screenshot
             </button>
           </div>
@@ -307,24 +357,26 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
       <div className="fbar">{nav}{nextStep}</div>
       <div className="fintro">
         {head}
-        <Fixed index={index} run={run} finding={parsedFinding} />
+        <Fixed index={index} run={run} finding={parsedFinding} onFeedback={feedback} />
         <Retests index={index} run={run} finding={parsedFinding} />
       </div>
       <Attention run={attention} />
+      {/* The steps read down everywhere (D44). Phone evidence on its stage beside the words; otherwise Expected and
+          Actual beside the steps, the stage under them at its full width. */}
       {narrow ? (
         <>
           <section className="repro">{ea}</section>
           {stage}
           <section className="repro">{steps}{seen}{hand}</section>
         </>
-      ) : vp.tall ? (
+      ) : vp.tall && stage ? (
         <section className="case">
           {stage}
           <div className="repro">{ea}{steps}{seen}{hand}</div>
         </section>
       ) : (
         <>
-          <section className="repro">{ea}{steps}</section>
+          <section className="repro pair">{ea}{steps}</section>
           {stage}
           <section className="lower">{seen || <span />}{hand}</section>
         </>
