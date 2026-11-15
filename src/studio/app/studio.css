@@ -72,6 +72,7 @@ code, dl.kv dd, .source { font-weight: var(--mono-w); }
 .meta { color: var(--meta); font-size: 13px; }
 .px { font-family: var(--display); font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .grow { flex: 1; }
+.nowrap { white-space: nowrap; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .link { color: var(--frost) !important; text-decoration: underline !important; text-underline-offset: 2px; }
 ::selection { background: rgba(var(--frost-rgb), .3); }
@@ -211,7 +212,9 @@ dl.kv dd a { color: var(--frost); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
 .btn:disabled:hover, .btn[aria-disabled="true"]:hover { background: transparent; }
 .btn.primary:disabled:hover { background: var(--frost); }
-kbd { font: 500 12px var(--mono); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; color: var(--text2); }
+/* The Mono lacks ⌥ ⇧ ⌘ ↩ and the arrows: the system UI face draws them at the letters' size, where the system's mono
+   drew them small (D44). */
+kbd { font: 500 12px 'Atkinson Hyperlegible Mono', system-ui, sans-serif; border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; color: var(--text2); }
 
 .sev { display: inline-flex; align-items: center; gap: 7px; font: 600 12px var(--ui); letter-spacing: .06em; text-transform: uppercase; }
 .sev::before { content: ""; width: 9px; height: 9px; transform: rotate(45deg); background: currentColor; }
@@ -403,7 +406,9 @@ kbd { font: 500 12px var(--mono); border: 1px solid var(--line2); border-bottom-
 /* without a phone stage beside them: Expected and Actual stacked beside the steps while two columns fit, one column
    under that (D44) */
 .repro.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; }
-.lower { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+/* Also seen in, then Details under it, in the left column of the pair above, as they read on a phone finding (D44) */
+.lower { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.lower > * { grid-column: 1; }
 .seen { display: flex; flex-direction: column; gap: 10px; }
 .seen a { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); font-size: 14px; color: var(--text2); }
 .seen .mono { white-space: nowrap; }
@@ -562,9 +567,19 @@ dialog.lightbox .jo { padding-top: 48px; }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: toast-in .15s ease-out; } }
 @keyframes toast-in { from { transform: translateY(8px); opacity: 0; } }
 
-dialog.help { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line2); border-radius: 18px; background: var(--panel); color: var(--text); box-shadow: 0 24px 64px var(--shot-shadow); }
-dialog.help::backdrop { background: rgba(var(--ink-rgb), .12); }
-dialog.help .in { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px 24px; }
+dialog.help { width: min(1120px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--line2); border-radius: 18px; background: var(--panel); color: var(--text); box-shadow: 0 24px 64px var(--shot-shadow); }
+/* the page behind dims in both themes: a fixed dark scrim, not the ink tint that lightened Night watch (D44) */
+dialog.help::backdrop { background: rgba(4, 9, 16, .55); }
+/* the words and what feedback is beside the keys while the sheet is wide, the words first in one column (D44) */
+dialog.help .helpbody { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 18px 36px; align-items: start; }
+dialog.help .wordset, dialog.help .keyside { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+dialog.help .words { grid-template-columns: 1fr; gap: 2px; }
+dialog.help .words dd + dt { margin-top: 5px; }
+dialog.help .said { font-size: 14px; color: var(--text2); text-wrap: pretty; }
+dialog.help .switch { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; cursor: pointer; }
+dialog.help .switch input { width: 18px; height: 18px; margin: 0; accent-color: var(--frost); }
+@media (max-width: 1000px) { dialog.help .helpbody { grid-template-columns: minmax(0, 1fr); } }
+dialog.help .in { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px 24px; }
 dialog.help header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 dialog.help h2 { font: 600 20px var(--ui); }
 dialog.help h3 { margin-top: 6px; text-wrap: balance; }
@@ -575,7 +590,7 @@ dialog.help dd { margin: 0; color: var(--text2); text-wrap: pretty; }
 dialog.help .keyset { display: flex; flex-direction: column; gap: 8px; }
 dialog.help .keygrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 32px; }
 @media (max-width: 700px) { dialog.help .keygrid { grid-template-columns: minmax(0, 1fr); } }
-dialog.help .keyset dl { grid-template-columns: 6.5rem minmax(0, 1fr); }
+dialog.help .keyset dl { grid-template-columns: 5.5rem minmax(0, 1fr); }
 dialog.help .keyset dt { display: flex; flex-wrap: wrap; gap: 4px; align-content: start; white-space: normal; }
 dialog.help code { font: 13px var(--mono); }
 dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2px; border-radius: 6px; }
@@ -659,3 +674,5 @@ dialog.help :focus-visible { outline: 2px solid var(--frost); outline-offset: 2p
 @media (hover: none) and (pointer: coarse) {
   .khint { display: none !important; }
 }
+/* single-key shortcuts switched off in the help sheet: the hints for letter keys go with them (D44) */
+.app[data-letters="off"] :is(kbd.khint, .lk) { display: none !important; }

@@ -10,7 +10,7 @@ import type { StudioIndex } from "../types.js";
 import { captureUrl, feedbackApi, Flipbook, PASTE, prompt } from "./capture.js";
 import { afterTitle, type Before, changed, nextToCheck, STATE, textNote, turn, undoOf } from "./derive.js";
 import { evidenceUrl } from "./run.js";
-import { Check, type Copy, CopyButton, CopyNote, useMedia, Vacant } from "./ui.js";
+import { Check, type Copy, CopyButton, CopyNote, pageKey, useLetters, useMedia, Vacant } from "./ui.js";
 
 type Column = "todo" | "processed" | "closed";
 // A broken item always shows, under Waiting on Claude, so it gets fixed.
@@ -199,8 +199,7 @@ export function FeedbackListScreen({ index }: { index: StudioIndex }) {
   // j / k move the focus across the tiles or rows, in reading order; Enter opens the focused one (it is a link).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (e.metaKey || e.ctrlKey || e.altKey || (e.key !== "j" && e.key !== "k") || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? "") || document.querySelector("dialog[open]")) return;
+      if ((e.key !== "j" && e.key !== "k") || !pageKey(e)) return;
       const links = [...(board.current?.querySelectorAll<HTMLAnchorElement>(".fb > a, a.fb") ?? [])];
       if (!links.length) return;
       const at = links.indexOf(document.activeElement as HTMLAnchorElement);
@@ -260,7 +259,7 @@ const EXPLAIN: Record<FeedbackStatus, string> = {
   wontfix: "Reopen it to hand it to Claude again.",
 };
 // A closed item is off the way, so it says so in one line instead of a stepper (D44). The file records no closing date.
-const CLOSED: Partial<Record<FeedbackStatus, string>> = { done: "Closed. You marked this done.", wontfix: "Closed. You marked this won't fix." };
+const CLOSED: Partial<Record<FeedbackStatus, string>> = { done: `${STATE.closed}. You marked this done.`, wontfix: `${STATE.closed}. You marked this won't fix.` };
 
 // The item's place on its way, in the column names: each step a dot over its name, so the steps stay one row and a
 // long name wraps under its own dot (D44).
@@ -288,6 +287,7 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
   const [copied, setCopied] = useState<Copy>();
   const menu = useRef<HTMLDetailsElement>(null);
   const busy = useRef(false);
+  const letters = useLetters();
   // The text last saved here, for the "Saved" line; another item starts with none.
   const [saved, setSaved] = useState<string | null>(null);
   useEffect(() => setText(item.text), [item.text]);
@@ -343,8 +343,7 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName ?? "") || document.querySelector("dialog[open]")) return;
+      if (!pageKey(e)) return;
       if (e.key === "Escape" && menu.current?.open) {
         menu.current.open = false;
         menu.current.querySelector("summary")?.focus();
@@ -388,7 +387,7 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
               {fr.status === "processed" && (
                 <>
                   <span className="act">
-                    <button type="button" className="btn primary" onClick={done} aria-keyshortcuts="d">Mark done</button>
+                    <button type="button" className="btn primary" onClick={done} aria-keyshortcuts={letters ? "d" : undefined}>Mark done</button>
                     <kbd className="khint" title="Press d">d</kbd>
                   </span>
                   <button type="button" className="btn" onClick={status("open")}>Send back to Claude</button>
@@ -402,8 +401,8 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
           <span className="pager">
             {/* at phone width the stepper under the bar names the column */}
             <span className="meta">{at + 1} of {peers.length}<span className="pl"> · {titleOf(col)}</span></span>
-            <button type="button" className="btn" aria-label="Previous (k)" aria-disabled={!prev} onClick={() => go(prev)}>↑</button>
-            <button type="button" className="btn" aria-label="Next (j)" aria-disabled={!next} onClick={() => go(next)}>↓</button>
+            <button type="button" className="btn" aria-label={letters ? "Previous (k)" : "Previous"} aria-disabled={!prev} onClick={() => go(prev)}>↑</button>
+            <button type="button" className="btn" aria-label={letters ? "Next (j)" : "Next"} aria-disabled={!next} onClick={() => go(next)}>↓</button>
           </span>
           <details ref={menu} className="menu" onClick={(e) => e.target instanceof HTMLButtonElement && e.currentTarget.removeAttribute("open")}>
             <summary className="btn ghost" aria-label="More: won't fix, delete, source">⋯</summary>
@@ -446,9 +445,13 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
                 ) : fr.finding ? (
                   <Link to="/runs/$runId/findings/$findingId" params={{ runId: fr.run!, findingId: fr.finding }} className="link">{fr.finding}</Link>
                 ) : (
-                  <a href={evidenceUrl(fr.run!, fr.evidence!)} className="link">{fr.evidence}</a>
+                  // a retest's screenshot names no finding of its run (D44): the run it came from, then the screenshot
+                  <>
+                    <Link to="/runs/$runId" params={{ runId: fr.run! }} className="link">{fr.run}</Link> ·{" "}
+                    <a href={evidenceUrl(fr.run!, fr.evidence!)} className="link">{fr.evidence}</a>
+                  </>
                 )}{" "}
-                · {when(fr.created)}
+                · <span className="nowrap">{when(fr.created)}</span>
               </div>
             </header>
             {(fr.status === "processed" || fr.status === "done") && (
@@ -498,8 +501,8 @@ export function FeedbackScreen({ index, item }: { index: StudioIndex; item: Feed
       )}
       {(source || !fr) && <pre className="source">{item.source}</pre>}
       <footer className="meta keysfoot khint">
-        {fr?.status === "processed" && <span><kbd>d</kbd> mark done</span>}
-        <span><kbd>j</kbd> <kbd>k</kbd> next, previous in {titleOf(col)}</span>
+        {fr?.status === "processed" && <span className="lk"><kbd>d</kbd> mark done</span>}
+        <span className="lk"><kbd>j</kbd> <kbd>k</kbd> next, previous in {titleOf(col)}</span>
         <span><kbd>Esc</kbd> back to Feedback</span>
       </footer>
     </>

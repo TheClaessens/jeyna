@@ -7,14 +7,13 @@ import * as m from "../model.js";
 import type { StudioIndex, StudioRun } from "../types.js";
 import { Speaker } from "./speaker.js";
 import { useNow } from "./store.js";
-import { Check, type Copy, CopyButton, CopyNote, Pips, Sev, V } from "./ui.js";
+import { Check, type Copy, CopyButton, CopyNote, pageKey, Pips, Sev, V } from "./ui.js";
 
 export const evidenceUrl = (runId: string, file: string) => `/runs/${encodeURIComponent(runId)}/evidence/${encodeURIComponent(file)}`;
 export const filePath = (index: StudioIndex, run: StudioRun, path: string) => m.findingPath(index.root, run.id, path);
 
 // A rendered section as one line of plain text (the problem card's Actual).
 export const plain = (html = "") => new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() ?? "";
-const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
 
 // The finding the developer last left, so Esc (or the back link) lands on its card and j continues from there.
 let returnTo: { run: string; finding: string } | undefined;
@@ -331,7 +330,7 @@ function Problems({ index, run, problems, list, allBtn }: {
                   <i aria-hidden="true" /> seen in that case; rows are scenarios, columns {vps.join(", ")}
                 </span>
               )}
-              <span className="khint"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> opens</span>
+              <span className="khint lk"><kbd>j</kbd> <kbd>k</kbd> move, <kbd>Enter</kbd> opens</span>
             </span>
           </div>
           {filter && (
@@ -427,7 +426,7 @@ export function RunScreen({ index, run }: { index: StudioIndex; run: StudioRun }
   // across the cards; Enter opens the focused one (it is a link).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || document.querySelector("dialog[open]")) return;
+      if (!pageKey(e)) return;
       const k = m.runKey(e.key, { fix: !!fixBtn.current, all: !!allBtn.current });
       if (k === "fix") fixBtn.current?.click();
       else if (k === "all") allBtn.current?.click();

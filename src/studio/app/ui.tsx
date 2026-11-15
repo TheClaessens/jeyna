@@ -5,9 +5,40 @@ import { type ReactNode, type Ref, useEffect, useRef, useState, useSyncExternalS
 import type { FindingFront } from "../../validate.js";
 import * as m from "../model.js";
 import type { StudioIndex, StudioRun } from "../types.js";
-import { STATE } from "./derive.js";
+import { keyFree, STATE } from "./derive.js";
 
 export type Section = "playtests" | "live" | "feedback";
+
+// Single-key shortcuts (D44): on until the developer switches them off in the help sheet, remembered in this browser.
+// Storage can be refused (a private window); the switch still holds for the page's life.
+const LETTERS = "jeyna.single-key-shortcuts";
+let letters = (() => {
+  try {
+    return localStorage.getItem(LETTERS) !== "off";
+  } catch {
+    return true;
+  }
+})();
+const letterSubs = new Set<() => void>();
+export function setLetters(on: boolean) {
+  letters = on;
+  try {
+    if (on) localStorage.removeItem(LETTERS);
+    else localStorage.setItem(LETTERS, "off");
+  } catch {}
+  for (const s of letterSubs) s();
+}
+export const useLetters = () =>
+  useSyncExternalStore(
+    (cb) => {
+      letterSubs.add(cb);
+      return () => letterSubs.delete(cb);
+    },
+    () => letters,
+  );
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable);
+// Whether a page's key handler may act on this key now: every page asks this, through keyFree's one rule (D44).
+export const pageKey = (e: KeyboardEvent) => keyFree(e, { typing: typing(e.target), dialog: !!document.querySelector("dialog[open]"), letters });
 
 // Severity: a diamond in its colour and the word.
 export const Sev = ({ severity }: { severity: FindingFront["severity"] }) => <span className={`sev ${severity}`}>{severity}</span>;
@@ -201,7 +232,8 @@ export const Vacant = ({ title, children }: { title: string; children?: ReactNod
   </div>
 );
 
-// The help sheet (D42): the keys, five words from the glossary, and where to read more. Opened by ? or the sidebar.
+// The help sheet (D42, D44): the words from the glossary and what feedback is beside the keys, so both show without
+// scrolling at 1440 x 900; the single-key switch heads the keys. Opened by ? or the sidebar.
 const REPO = "https://github.com/TheClaessens/jeyna";
 // The keys of each page, as the pages and the capture overlay define them (run.tsx, finding.tsx, feedback.tsx,
 // capture.tsx, overlay/Overlay.tsx, overlay/inject.tsx). A key added there is added here.
@@ -211,13 +243,14 @@ const KEYS = (mac: boolean): [string, [string[], string][]][] => {
   return [
     ["Everywhere", [
       [["?"], "This sheet; Esc closes it"],
-      [["Tab"], "From the top of a page, the first stop is Skip to content"],
+      [["Tab"], "From the top of a page, the first stop is Skip to content. On a finding or a feedback item, the next stop after the heading is its bar"],
       [["Esc"], "Dismiss a toast that has the focus"],
     ]],
     ["A run", [
+      [["c"], "Copy for Claude: the problem the lead says to fix first"],
+      [["a"], "Copy the open problems shown for Claude"],
       [["j", "k"], "Next and previous problem"],
       [["Enter"], "Open the problem that has the focus"],
-      [["c"], "Copy the open problems for Claude"],
     ]],
     ["A finding", [
       [["c"], "Copy for Claude"],
@@ -236,9 +269,10 @@ const KEYS = (mac: boolean): [string, [string[], string][]][] => {
       [["Esc"], "Back to Feedback; first closes the ⋯ menu"],
       [["←", "→", "Home", "End"], "Step through a recording's frames, on its frame strip"],
     ]],
-    ["Selecting a region", [
+    ["Selecting a region, on a screenshot or in the app window", [
       [["A"], "Select the whole screenshot or app window; a click does the same"],
-      [["←", "↑", "→", "↓"], `Move the selection when it has the focus; ${shift} for 10 px, ${alt} to resize`],
+      [["←", "↑", "→", "↓"], `Move the selection when it has the focus; with ${shift}, 10 px at a time`],
+      [[alt, "←", "↑", "→", "↓"], "Resize the selection"],
       [["↩"], "On the selection: to the text box. For a recording: Start recording"],
       [[combo(cmd, "↩")], "Save"],
       [["Esc"], "Cancel; asks first when you have written something"],
@@ -255,6 +289,7 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
     dialog.current?.showModal();
   }, []);
   const mac = isMac();
+  const on = useLetters();
   const close = () => dialog.current?.close();
   return (
     // Keys stay in the sheet: the pages behind listen on window for j, k and Esc. A click on the backdrop closes it.
@@ -264,31 +299,57 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
           <h2 id="help-h">Help</h2>
           <button type="button" className="btn ghost" onClick={close}>Close <kbd>Esc</kbd></button>
         </header>
-        {/* Every key the studio has, by page (D42). A page's keys work when no text field has the focus. */}
-        <div className="keygrid">
-        {KEYS(mac).map(([where, rows]) => (
-          <section key={where} className="keyset">
-            <h3>{where}</h3>
-            <dl>
-              {rows.map(([keys, what]) => (
-                <span key={what} style={{ display: "contents" }}>
-                  <dt>{keys.map((k, i) => <kbd key={i}>{k}</kbd>)}</dt>
-                  <dd>{what}</dd>
-                </span>
-              ))}
+        <div className="helpbody">
+          {/* The words first, for a first-time reader; at 1440 x 900 they sit beside the keys, above the fold (D44). */}
+          <section className="wordset" aria-labelledby="words-h">
+            <h3 id="words-h">Words</h3>
+            <dl className="words">
+              <dt>Flow</dt><dd>A named set of scenarios for one area of your app, in <code>.jeyna/flows/</code>.</dd>
+              <dt>Scenario</dt><dd>One named path through a flow, with the Pass line its cases are judged by.</dd>
+              <dt>Guided</dt><dd>A run whose scenarios come from a flow; an exploratory run takes them from your prompt.</dd>
+              <dt>Case</dt><dd>One scenario at one viewport, played in its own browser.</dd>
+              <dt>Verdict</dt><dd>How a case went: pass, fail, blocked or skipped.</dd>
+              <dt>Tester</dt><dd>The subagent that plays one scenario, case by case.</dd>
+              <dt>Finding</dt><dd>One thing a tester saw go wrong: a markdown file with its screenshots.</dd>
+              <dt>Problem</dt><dd>A finding with its duplicates folded under it, shown as one card on a run.</dd>
+              <dt>Retest</dt><dd>A run that plays one finding again, started with <code>/jeyna:playtest PT-…</code>; a pass marks it fixed.</dd>
+              <dt>Feedback item</dt><dd>A snap or recording plus what should change: {STATE.open}, then {STATE.processed}, then {STATE.closed}.</dd>
+              <dt>Watching</dt><dd>{WATCHING} Offline: {OFFLINE}</dd>
             </dl>
+            <h3>Feedback</h3>
+            <p className="said">
+              Snap or record your app on Live, or snap part of a finding's screenshot, and write what should change. Then hand the
+              list to Claude with <code>/jeyna:feedback</code>; <code>/jeyna:feedback-next</code> hands over only the oldest.
+            </p>
           </section>
-        ))}
+          {/* Every key the studio has, by page (D42). A page's keys work when no text field has the focus; the letters
+              only while the switch is on (D44). */}
+          <section className="keyside" aria-label="Keys">
+            <label className="switch">
+              <input type="checkbox" role="switch" checked={on} onChange={(e) => setLetters(e.target.checked)} aria-describedby="switch-said" />
+              <span>Single-key shortcuts</span>
+            </label>
+            <p id="switch-said" className="meta">
+              {on ? "On: the letter keys below act when no text field has the focus." : "Off: the letter keys do nothing. ?, Esc, Enter and Tab still work."}
+            </p>
+            <div className="keygrid">
+              {KEYS(mac).map(([where, rows]) => (
+                <section key={where} className="keyset">
+                  <h3>{where}</h3>
+                  <dl>
+                    {rows.map(([keys, what]) => (
+                      <span key={what} style={{ display: "contents" }}>
+                        <dt>{keys.map((k, i) => <kbd key={i}>{k}</kbd>)}</dt>
+                        <dd>{what}</dd>
+                      </span>
+                    ))}
+                  </dl>
+                </section>
+              ))}
+            </div>
+          </section>
         </div>
-        <h3>Words</h3>
-        <dl className="words">
-          <dt>Case</dt><dd>One scenario at one viewport. Each case gets a verdict: pass, fail, blocked or skipped.</dd>
-          <dt>Tester</dt><dd>The subagent that plays one scenario, case by case, each in its own browser.</dd>
-          <dt>Finding</dt><dd>One thing a tester saw go wrong: a markdown file in the run's <code>findings/</code>, with its screenshots.</dd>
-          <dt>Problem</dt><dd>A finding with its duplicates folded under it, shown as one card on a run.</dd>
-          <dt>Feedback item</dt><dd>A snap or recording plus what you wrote should change, for Claude to pick up with <code>/jeyna:feedback</code>. It is {STATE.open}, then {STATE.processed} once Claude has worked on it, then {STATE.closed} when you mark it done or won't fix.</dd>
-          <dt>Watching</dt><dd>{WATCHING} Offline: {OFFLINE}</dd>
-        </dl>
+        {/* last, so Tab goes from Close to the switch */}
         <p className="meta">
           More in the <a className="link" href={`${REPO}#readme`} target="_blank" rel="noreferrer">README</a> and the{" "}
           <a className="link" href={`${REPO}/blob/main/GLOSSARY.md`} target="_blank" rel="noreferrer">glossary</a> on GitHub.

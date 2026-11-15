@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { FeedbackItem } from "../feedback.js";
-import { afterTitle, changed, nextToCheck, pageTitle, textNote, turn, undoOf, yourTurn } from "./app/derive.js";
+import { afterTitle, changed, keyFree, nextToCheck, pageTitle, textNote, turn, undoOf, yourTurn } from "./app/derive.js";
 import type { StudioIndex } from "./types.js";
 
 const item = (id: string, status?: "open" | "processed" | "done" | "wontfix", text = `Text of ${id}\nmore`): FeedbackItem => ({
@@ -40,10 +40,10 @@ test("a status change's toast says what happened and which column the item went 
   expect(changed({ ids: ["FB-003"], from: "done", to: "open" })).toBe("FB-003 reopened and moved to Waiting on Claude.");
   expect(changed({ ids: ["FB-006"], from: "wontfix", to: "open" })).toBe("FB-006 reopened and moved to Waiting on Claude.");
   expect(changed({ ids: ["FB-003"], from: "done", to: "processed" })).toBe("FB-003 moved back to Check Claude's change.");
-  // Mark done keeps D43's words, with where the item page went.
-  expect(changed({ ids: ["FB-007"], from: "processed", to: "done", next: "FB-002" })).toBe("FB-007 marked done. Now showing FB-002, the next change to check.");
-  expect(changed({ ids: ["FB-002"], from: "processed", to: "done", next: null })).toBe("FB-002 marked done. Nothing else to check, so you are back on the board.");
-  expect(changed({ ids: ["FB-002", "FB-007"], from: "processed", to: "done" })).toBe("2 items marked done.");
+  // Mark done names its column too (D44), with where the item page went (D43).
+  expect(changed({ ids: ["FB-007"], from: "processed", to: "done", next: "FB-002" })).toBe("FB-007 marked done and moved to Closed. Now showing FB-002, the next change to check.");
+  expect(changed({ ids: ["FB-002"], from: "processed", to: "done", next: null })).toBe("FB-002 marked done and moved to Closed. Nothing else to check, so you are back on the board.");
+  expect(changed({ ids: ["FB-002", "FB-007"], from: "processed", to: "done" })).toBe("2 items marked done and moved to Closed.");
 });
 
 test("an undo puts back the status and Claude's note the item had before the change (D44)", () => {
@@ -90,4 +90,19 @@ test("the tab title names the page, then the project", () => {
   expect(pageTitle("/elsewhere", index)).toBe("Jeyna studio · sample-app");
   expect(pageTitle("/live", null)).toBe("Jeyna studio");
   expect(pageTitle("/live", { ...index, app: null })).toBe("Live · Jeyna studio");
+});
+
+test("a page key acts only outside a field, with no modifier held and no dialog open; a single letter only while single-key shortcuts are on", () => {
+  const key = (k: string, mod: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {}) => ({ key: k, metaKey: false, ctrlKey: false, altKey: false, ...mod });
+  const free = { typing: false, dialog: false, letters: true };
+  expect(["c", "a", "r", "t", "d", "j", "k"].every((k) => keyFree(key(k), free))).toBe(true);
+  expect(keyFree(key("c"), { ...free, typing: true })).toBe(false);
+  expect(keyFree(key("c", { metaKey: true }), free)).toBe(false);
+  expect(keyFree(key("c", { ctrlKey: true }), free)).toBe(false);
+  expect(keyFree(key("c", { altKey: true }), free)).toBe(false);
+  expect(keyFree(key("Escape"), { ...free, dialog: true })).toBe(false);
+  // Switched off: the letters do nothing; ?, Esc and Enter still work.
+  const off = { ...free, letters: false };
+  expect(["c", "a", "r", "t", "d", "j", "k", "D"].some((k) => keyFree(key(k), off))).toBe(false);
+  expect(["?", "Escape", "Enter"].every((k) => keyFree(key(k, { shiftKey: k === "?" }), off))).toBe(true);
 });

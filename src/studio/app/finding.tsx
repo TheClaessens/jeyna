@@ -13,14 +13,12 @@ import { EvidenceLightbox, SavedToast } from "./capture.js";
 import { type DiffBox, diffBox, diffNote } from "../shotdiff.js";
 import { Attention, evidenceUrl, filePath, plain, rememberFinding } from "./run.js";
 import { Speaker } from "./speaker.js";
-import { Check, type Copy, CopyButton, CopyNote, Cross, Sev, useMedia, V } from "./ui.js";
+import { Check, type Copy, CopyButton, CopyNote, Cross, pageKey, Sev, useLetters, useMedia, V } from "./ui.js";
 
 const Html = ({ html, className = "" }: { html?: string; className?: string }) => (
   <div className={`prose ${className}`} dangerouslySetInnerHTML={{ __html: html ?? "" }} />
 );
 const none = (html?: string) => !html || /^<p>None given\.?<\/p>$/.test(html.trim());
-const quiet = (e: KeyboardEvent) =>
-  e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "") || !!document.querySelector("dialog[open]");
 
 // Where Then and Now differ (D44): both screenshots read from canvases (same origin, so not tainted) and compared by
 // diffBox. Undefined while it reads.
@@ -63,7 +61,7 @@ function Fixed({ index, run, finding, onFeedback }: { index: StudioIndex; run: S
   useEffect(() => {
     if (!both) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "t" || quiet(e)) return;
+      if (e.key !== "t" || !pageKey(e)) return;
       setShow((s) => (s === "then" ? "now" : "then"));
       e.preventDefault();
     };
@@ -159,6 +157,7 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
   const [copied, setCopied] = useState<Copy & { id: string }>();
   const claudeBtn = useRef<HTMLButtonElement>(null);
   const retestBtn = useRef<HTMLButtonElement>(null);
+  const letters = useLetters();
 
   const problems = m.problems(run);
   const at = m.problemOf(problems, finding.id);
@@ -171,7 +170,7 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
   useEffect(() => () => rememberFinding(run.id, finding.id), [run.id, finding.id]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (quiet(e)) return;
+      if (!pageKey(e)) return;
       if (e.key === "j" && next) go(next.id);
       else if (e.key === "k" && prev) go(prev.id);
       else if (e.key === "Escape") back();
@@ -221,8 +220,8 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
       )}
       <span className="pager">
         <span className="meta">{at >= 0 ? `${at + 1} of ${problems.length}` : "not in a problem"}</span>
-        <button type="button" className="btn" aria-label="Previous problem (k)" aria-disabled={!prev} onClick={() => prev && go(prev.id)}>↑</button>
-        <button type="button" className="btn nextbtn" aria-label={next ? `Next problem: ${next.title ?? next.id} (j)` : "Next problem (j)"} aria-disabled={!next} onClick={() => next && go(next.id)} title={next?.id}>
+        <button type="button" className="btn" aria-label={`Previous problem${letters ? " (k)" : ""}`} aria-disabled={!prev} onClick={() => prev && go(prev.id)}>↑</button>
+        <button type="button" className="btn nextbtn" aria-label={`Next problem${next ? `: ${next.title ?? next.id}` : ""}${letters ? " (j)" : ""}`} aria-disabled={!next} onClick={() => next && go(next.id)} title={next?.id}>
           {next && <span className="nt">{next.title ?? next.id}</span>} ↓
         </button>
       </span>
@@ -284,9 +283,11 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
   const tn = m.thenNow(index.runs, run.id, parsedFinding);
   const shots = tn ? fr.evidence.slice(1) : fr.evidence;
   const feedback = (s: m.Shot) => setLightbox({ run: s.run, evidence: s.file, finding: s.run === run.id ? finding.id : "" }); // a retest's screenshot: no finding of its run
+  // Once a retest proved it, Expected stands above the flip as the claim proved; a second copy here adds nothing (D44).
+  const proved = past && !!m.fixedBy(index.runs, run.id, parsedFinding)?.retest && !none(finding.sections.Expected);
   const ea = (
     <div className="ea">
-      <div className="box expected"><h2><Check />Expected</h2><Html html={finding.sections.Expected} /></div>
+      {!proved && <div className="box expected"><h2><Check />Expected</h2><Html html={finding.sections.Expected} /></div>}
       {/* Once fixed, Actual is what was wrong before the fix: retitled and quiet (D43). */}
       <div className={`box actual ${past ? "past" : ""}`}><h2><Cross />{past ? "Actual, before the fix" : "Actual"}</h2><Html html={finding.sections.Actual} /></div>
     </div>
@@ -378,13 +379,13 @@ export function FindingScreen({ index, run, finding }: { index: StudioIndex; run
         <>
           <section className="repro pair">{ea}{steps}</section>
           {stage}
-          <section className="lower">{seen || <span />}{hand}</section>
+          <section className="lower">{seen}{hand}</section>
         </>
       )}
       <footer className="meta keysfoot khint">
-        <span><kbd>c</kbd> copy for Claude</span>
-        <span><kbd>r</kbd> copy retest</span>
-        <span><kbd>j</kbd> <kbd>k</kbd> next, previous problem</span>
+        <span className="lk"><kbd>c</kbd> copy for Claude</span>
+        <span className="lk"><kbd>r</kbd> copy retest</span>
+        <span className="lk"><kbd>j</kbd> <kbd>k</kbd> next, previous problem</span>
         <span><kbd>Esc</kbd> back to the run</span>
       </footer>
       {lightbox && <EvidenceLightbox {...lightbox} onClose={() => setLightbox(undefined)} onSaved={setSaved} />}

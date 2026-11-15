@@ -39,7 +39,7 @@ export function changed({ ids, from, to, next }: Change): string {
   const who = ids.length === 1 ? ids[0] : m.plural(ids.length, "item");
   if (to === "done") {
     const then = next ? ` Now showing ${next}, the next change to check.` : next === null ? " Nothing else to check, so you are back on the board." : "";
-    return `${who} marked done.${then}`;
+    return `${who} marked done and moved to ${STATE.closed}.${then}`;
   }
   if (to === "wontfix") return `${who} marked won't fix and moved to ${STATE.closed}.`;
   if (to === "open") return `${who} ${from === "processed" ? "sent back to Claude" : "reopened"} and moved to ${STATE.open}.`;
@@ -58,6 +58,11 @@ export function textNote({ text, stored, saved, path }: { text: string; stored: 
   if (saved !== null && text.trim() === saved.trim()) return `Saved to .jeyna/feedback/${path}.`;
   return text.trim() !== stored.trim() ? "The text has changes you have not saved." : "";
 }
+
+// The one rule for every page key (D44): never while typing in a field, with a modifier held or a dialog open; a single
+// letter only while single-key shortcuts are on. ?, Esc, Enter and the arrows are not single letters.
+export const keyFree = (e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }, at: { typing: boolean; dialog: boolean; letters: boolean }) =>
+  !e.metaKey && !e.ctrlKey && !e.altKey && !at.typing && !at.dialog && (at.letters || !/^[a-z]$/i.test(e.key));
 
 // The tab title: the page first, then the project, so a row of tabs reads at a glance.
 export function pageTitle(path: string, index: StudioIndex | null): string {
