@@ -330,9 +330,26 @@ export const claudePrompt = (f: Parsed, path: string, retest: string) =>
 // A finding file's absolute path, as Copy for Claude names it.
 export const findingPath = (root: string, runId: string, path: string) => `${root}/.jeyna/playtests/${runId}/${path}`;
 
+// The problems a severity filter shows, as copy-all names them: "critical problems", "problem marked note".
+type Severity = FindingFront["severity"];
+const sevNoun = (sev: Severity, one: boolean) => (sev === "note" ? `${one ? "problem" : "problems"} marked note` : `${sev} ${one ? "problem" : "problems"}`);
+
+// Copy-all's label (D43, D44): every open problem, or with a severity filter on, the problems it shows.
+export const copyAllLabel = (n: number, sev?: Severity) =>
+  sev ? `Copy the ${n === 1 ? "" : `${n} `}${sevNoun(sev, n === 1)} for Claude` : n === 1 ? "Copy the open problem for Claude" : `Copy the ${n} open problems for Claude`;
+
+// What a key does on a run page (D44): c hands over the problem the lead says to fix first, as c does on a finding;
+// a copies the problems shown; j and k move across the cards. Undefined when the key does nothing there.
+export function runKey(key: string, has: { fix: boolean; all: boolean }): "fix" | "all" | "next" | "prev" | undefined {
+  if (key === "c") return has.fix ? "fix" : undefined;
+  if (key === "a") return has.all ? "all" : undefined;
+  return key === "j" ? "next" : key === "k" ? "prev" : undefined;
+}
+
 // What "Copy the N open problems for Claude" puts on the clipboard (D43): one instruction, from the developer, naming
-// each open problem's finding file, the duplicates beside it, and the retest that proves its fix.
-export function claudeAllPrompt(run: StudioRun, open: Problem[], root: string, runs: StudioRun[]): string {
+// each open problem's finding file, the duplicates beside it, and the retest that proves its fix. With a severity
+// filter on (`sev`), the problems it shows, which share one severity (D44).
+export function claudeAllPrompt(run: StudioRun, open: Problem[], root: string, runs: StudioRun[], sev?: Severity): string {
   const one = open.length === 1;
   const items = open.map((p, i) => {
     const f = p.lead;
@@ -346,8 +363,8 @@ export function claudeAllPrompt(run: StudioRun, open: Problem[], root: string, r
   });
   return (
     (one
-      ? `Fix the open problem Jeyna recorded in run ${run.id}. Its finding file has the steps to reproduce, what was expected and what happened instead. Leave the finding file as it is.`
-      : `Fix the ${open.length} open problems Jeyna recorded in run ${run.id}, one at a time, most severe first. ` +
+      ? `Fix the open ${sev ? sevNoun(sev, true) : "problem"} Jeyna recorded in run ${run.id}. Its finding file has the steps to reproduce, what was expected and what happened instead. Leave the finding file as it is.`
+      : `Fix the ${open.length} open ${sev ? sevNoun(sev, false) : "problems"} Jeyna recorded in run ${run.id}, one at a time${sev ? "" : ", most severe first"}. ` +
         "Each finding file has the steps to reproduce, what was expected and what happened instead. Leave the finding files as they are.") +
     `\n\n${items.join("\n")}\n\n` +
     (one
@@ -361,6 +378,16 @@ export function listedRetests(runs: StudioRun[], runId: string, f: Parsed): Rete
   const rs = retestsOf(runs, runId, f.id);
   const by = fixedBy(runs, runId, f)?.retest;
   return rs.length === 1 && by && rs[0].run.id === by.run.id && rs[0].caseId === by.caseId ? [] : rs;
+}
+
+// A fixed finding's Then and Now (D43): its first screenshot, and the last one of the passing retest that fixed it.
+// Undefined unless both exist; the finding page then shows the flip and drops its own copy of Then (D44).
+export type Shot = { run: string; file: string };
+export function thenNow(runs: StudioRun[], runId: string, f: Parsed): { then: Shot; now: Shot; retest: Retest } | undefined {
+  const retest = fixedBy(runs, runId, f)?.retest;
+  const then = f.front.evidence[0];
+  const now = retest && lastEvidence(retest.run.evidence, retest.caseId);
+  return then && now && retest ? { then: { run: runId, file: then }, now: { run: retest.run.id, file: now }, retest } : undefined;
 }
 
 // The fixed state in words: when and at which viewport the retest passed, or only what the files know.
