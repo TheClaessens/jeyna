@@ -1295,3 +1295,62 @@ A design critique of the studio (27 of 40; three P1s: the capture panel unreadab
 - A problem has a different finding id in every run, so "this has failed three runs running" is still invisible.
 - The report is plain text, not rendered tables.
 - The Live pill is still fixed bottom right.
+
+## D43 · 2026-11-15 · Studio: the second critique round (amends D36, D38, D42)
+
+A second critique of the studio (29 of 40, no P0 or P1, five P2s: no through-line from run to run, the capture before the words at half width, one thing with several names, the done moment dropping keyboard users, a fixed state that asserts instead of showing) was answered in three parts and one pass over the whole. Routes, file formats, feedback statuses and the sidecar's API are unchanged.
+
+**Voice (amends D42)**
+
+- Jeyna's "I" appears only inside the `Speaker` byline (`speaker.tsx`): her anchor mark and "Jeyna" above what she reports, which is the run's lead and the fixed banner. Every other string in the studio is plain, with no "I", system messages included.
+
+**The run and the finding (amends D38, D42)**
+
+- The run's lead is a list of text segments with links (`Seg[]` in `model.ts`). It names the problem to fix first, as a link to its finding, and has a `tone`: `done` when nothing is left to do here, else `plain`.
+- "Copy the N open problems for Claude" (`c` on the run page) copies one instruction. Per open problem it names the lead finding's file, the duplicates folded into it, and its retest command with the viewport the retest plays (`claudeAllPrompt`).
+- A retest run says how many problems are still open in the run it came from, with a link to that run (`stillOpen`). `/` still opens the newest run.
+- A done run with problems and none of them open reads "all fixed since" or "nothing open since" (`resolved(run)`). The verdict count stays and turns meta. The score, the sidebar and the runs strip all use it, and the sidebar and the strip build their row from `runRow()`.
+- A finding page shows its problem's severity (`severityOf`), with its own beside it when the two differ. A duplicate's "Copy for Claude" hands over its problem's lead finding (`handoff`).
+- Fixed: Then and Now share one stage with a switch and the key `t`, and each opens full size. Actual becomes "Actual, before the fix", in quiet colours. A fixed problem's card turns neutral: severity, diamond and hit squares. A lone passing retest folds into the fixed banner (`listedRetests`).
+- Below 900 px a finding reads header, Expected and Actual, the capture (at most 50 vh tall), then the steps.
+- The run page's first screen keeps all its parts but takes less room. The lead's "Copy for Claude" sits beside the sentence while both fit, and under it when they do not. "Copy the N open problems for Claude" sits on the heading's row. The legend and the key hint stack at the right of that row when it is 1000 px wide or more, and take a line of their own under it below that. The summary's "Read the whole summary" sits beside its clamped lines. Under 900 px the lead is 18 px and the summary one line until opened. On the sample data the first problem card starts at y 382 at 1440×900, 500 at 720×900 and 805 at 390×844; it was 503, 643 and 875 after the three parts, and about 370 and 504 after D42.
+
+**Copying**
+
+- One copy control, `CopyButton` and `CopyNote` in `ui.tsx`, wherever the studio copies something: the run's lead and its open problems, a finding's "Copy for Claude" and "Copy retest", the Feedback board's prompt, a feedback item's command and the save toast. The button says "Copied" in place without changing width. The note says whether the copy worked: after a copy that worked, "Copied" for a screen reader and the next step; when the browser refuses, one sentence ("The browser did not allow the copy. The text is selected below: press ⌘C to copy it.") and the text in a readable box, already selected. Several buttons can share one note; a button without one keeps its own. It replaces U2's `CopyButton`, which did not say whether the copy worked, and U1's `CopyBtn` and `CopyNote` in `run.tsx`. The Live window's toast is a separate bundle inside the developer's app and keeps its own button.
+
+**Feedback (amends D36, D42)**
+
+- Each feedback state has one name, which says whose turn it is: Waiting on Claude (`open`), Check Claude's change (`processed`), Closed (`done` and `wontfix`). They live in `STATE` in `derive.ts`, and the columns, stepper, pager, badge, toasts and help sheet all use them. The file statuses are unchanged.
+- On an item to check, the actions are Mark done (key `d`) and Send back to Claude, side by side in the sticky bar. Mark done on an item page opens the next item to check in board order, or the board when none is left, and the toast says which.
+- The Undo toast behaves like the save toast (`useLinger`): Undo takes the focus, the toast stays while held or hovered, Esc dismisses it. It is rendered once, in the shell. Undo on an item page goes back to that item.
+- A status change on an item page (Send back to Claude, Reopen, Check it again, Won't fix) puts the focus on the item's next action, not on the page body.
+- Below 900 px a feedback item reads title and state, Claude's change, the text, then the capture at most 50 vh tall. The item page has a visible h1.
+- The feedback skill's last step now says the developer can press "Send back to Claude" in the studio, not "reopen" it.
+
+**Shell**
+
+- Between 601 and 900 px the top bar stays one row. "watching" and "offline" are explained to screen readers and in the help sheet. The sidebar's "Runs" is a label, not a heading. The idle sidebar foot is gone.
+- The help sheet lists every key the studio has, grouped by page. New this round: `c` on a run, `t` on a fixed finding, Enter on a selection (to the text box, or Start recording) and Esc on a toast. Its definitions wrap with `text-wrap: pretty` and its group headings with `balance`.
+
+**Faces (amends D42)**
+
+- The studio's faces are Atkinson Hyperlegible Next (UI, numerals, wordmark) and Atkinson Hyperlegible Mono (ids, commands, paths, keys). They replace Geist, Geist Mono and Bricolage Grotesque, after two critiques flagged `overused-font` and the developer asked to reconsider the typeface. They were chosen from three rendered candidates (the others: Bricolage with Martian Mono, and Spline Sans with Spline Sans Mono) because they changed no line breaks, and legibility is what Jeyna checks in other people's apps.
+- The latin variable woff2 of each comes from an `@fontsource-variable` devDependency, with its OFL licence beside it, and both are preloaded: 52 KB instead of 129 KB. `build.mjs` empties `plugin/studio/fonts/` before it copies them. `--display` stays as a token and points at Next. The overlay and window literals name the new faces with system fallbacks.
+- Tuned on the renders, within `studio.css`'s two scales. `.h2` sets its line height (1.2, the numeral 1), since Atkinson's 1.3 em line box made every heading row 3 px taller. The Mono's regular weight is a token, `--mono-w`: 450 in Night watch, where its light strokes thinned out on navy, and 400 in Day watch. The 68 px score is 600 at -0.03em, the weight of the words beside it; at 700 it outweighed them.
+- Atkinson's zero is slashed in prose and headings too ("09:46", "1440×900"). The shipped files have no feature that gives an unslashed zero: Next has `ccmp`, `frac`, `locl`, `pnum` and `tnum` (whose `zero.tf` is slashed as well), the Mono `ccmp`, `frac` and `locl`. It stays.
+
+**Verified**: `npm run check` (the snapshot truncation test in `run.test.ts` passed in every run this round), `claude plugin validate ./plugin` and `claude plugin validate .`. In headless Chrome against a studio on copies of the staged data sets (seven runs with a fixed finding, both kinds of retest and ten feedback items; the same without feedback; a run with everything fixed): every route at 1440×900, 720×900 and 390×844, dark and light, before and after this pass, with no horizontal scroll. The impeccable detector on the latest, aborted, both retest and resolved runs, a phone finding, the fixed and a duplicate finding, Feedback with and without items, an item to check and Live, and with the lightbox (a line typed), the help sheet, Report and Details, the ⋯ menu and a finding's Details open, dark and light at all three sizes. `overused-font` is gone. Before this pass it reported `straggler` four times in the help sheet at 1440 and once at 720, `unbalanced-heading` in the help sheet at 720, and `straggler` on the board's turn line at 390; all are gone. The source scan on the studio's files is clean. One scripted keyboard walk: skip link, run `j` / `k` / Enter and `c`, finding `c` and `r` (clipboard contents and next steps checked), Esc back with the focus on the card, a fixed finding's `t`, a retest run's link to what is still open, Feedback `j` / `k` / Enter, an item's `d`, Undo, `d` again onto the next item and the last one onto the board, Check it again and Send back to Claude (the focus on the next action), Give feedback on this screenshot (A, a line, Move, ⌘↩, the toast, Copy prompt, Esc), `?`, and a refused copy on the run and on the board (the text selected in the box). `docs/screenshots/studio-run.jpg` is re-captured from a copy of `sample-app/.jeyna`.
+
+**Pending live verification** (developer, Claude Code 2.1.325). Restart `/jeyna:studio` first: the studio bundle changed.
+
+- Everything D42 lists for the headed Live window, which no agent has opened yet, now also with the new faces falling back to system fonts inside the app window.
+- Screen-reader output for the route change, the toasts and "Copied".
+- The copy flows in a real, headed browser: a copy that works, and one the browser refuses.
+- The feedback skill's changed sentence: run `/reload-plugins` or restart `claude` before checking it, or the old text is read.
+
+**Left open**
+
+- The critique's minor observations: tiles that upscale small snaps, Report as raw markdown, the `/jeyna:feedback` chip that looks like a button and the read-only text box that keeps its border and resize handle, the native `confirm()` for Delete and for leaving unsaved, "Playtests" jumping to the newest run with no runs index, the aborted headline's sizes, and past and aborted pips at low contrast in Day watch. (The won't-fix stepper and the failed-copy dump were fixed in this round.)
+- A problem still has a different finding id in every run.
+- Whether Jeyna needs more presence than a byline.
